@@ -35,7 +35,7 @@ import { SplashScreen } from './components/SplashScreen';
 import { SuccessModal } from './components/SuccessModal';
 import { TarifScreen } from './components/TarifScreen';
 import { UlasanScreen } from './components/UlasanScreen';
-import { ADMIN_EMAIL, formatRupiah } from './lib/constants';
+import { formatRupiah, isAdminEmail } from './lib/constants';
 import {
   auth,
   db,
@@ -188,10 +188,7 @@ function MainApp() {
   }, []);
 
   const isAdmin = useMemo(() => {
-    return Boolean(
-      user?.emailVerified &&
-        user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-    );
+    return Boolean(user?.emailVerified && isAdminEmail(user.email));
   }, [user]);
 
   // Apply dark class to <html>
