@@ -49,28 +49,19 @@ export function HomeScreen({
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
       {/* Hero Navy Header dengan Video Background */}
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#013880] to-[#00214d] text-white rounded-b-[28px] lg:rounded-3xl lg:mx-6 lg:mt-6 px-5 sm:px-7 pt-5 pb-16 lg:py-12">
-        {/* Video Background */}
+      <header className="relative overflow-hidden bg-[#013880] text-white rounded-b-[28px] lg:rounded-3xl lg:mx-6 lg:mt-6 px-5 sm:px-7 pt-5 pb-16 lg:py-12">
+        {/* Video Background - opacity penuh agar terlihat jelas */}
         <video
           src="/hero-banner.mp4"
           autoPlay
           loop
           muted
           playsInline
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-60"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-100"
         />
-        {/* Overlay biru gelap agar tulisan putih tetap tajam */}
+        {/* Overlay biru tipis agar tulisan putih tetap tajam */}
         <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#013880]/75 to-[#00214d]/80"
-          aria-hidden="true"
-        />
-
-        <div
-          className="pointer-events-none absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/[0.07]"
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute right-14 bottom-3 w-20 h-20 rounded-full bg-[#EAA32A]/20"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#013880]/40 to-[#00214d]/50"
           aria-hidden="true"
         />
 
@@ -88,13 +79,13 @@ export function HomeScreen({
 
         <div className="relative z-10 lg:grid lg:grid-cols-12 lg:gap-8 lg:items-center">
           <div className="lg:col-span-7">
-            <p className="text-xs sm:text-sm font-medium text-blue-100/90">
+            <p className="text-xs sm:text-sm font-medium text-blue-100/90 drop-shadow-sm">
               Halo, {customerName ? customerName : 'Sobat MaRide'}
             </p>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight mt-1 text-balance leading-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight mt-1 text-balance leading-tight drop-shadow-sm">
               Mau ke mana hari ini?
             </h1>
-            <p className="hidden lg:block text-sm text-blue-100/85 mt-3 max-w-xl leading-relaxed">
+            <p className="hidden lg:block text-sm text-blue-50/95 mt-3 max-w-xl leading-relaxed drop-shadow-sm">
               Antar jemput motor &amp; mobil, pesan makanan, jastip kebutuhan kos, dan motor langsung ke lokasi di sekitar kampus Malang.
             </p>
           </div>
@@ -241,7 +232,7 @@ export function HomeScreen({
         )}
       </section>
 
-      {/* Promo Banners */}
+      {/* Promo Banners (3 Kartu Lengkap) */}
       <section className="px-4 sm:px-6 mt-7">
         <div className="flex md:grid md:grid-cols-3 gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
           <button
@@ -297,9 +288,8 @@ export function HomeScreen({
         </div>
       </section>
 
-      {/* Cara Order & Kata Mereka (balanced 2-column on desktop) */}
+      {/* Cara Order & Kata Mereka */}
       <div className="px-4 sm:px-6 mt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Cara Order */}
         <section className="lg:col-span-5">
           <div className="flex items-baseline justify-between mb-3">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
@@ -333,7 +323,6 @@ export function HomeScreen({
           </div>
         </section>
 
-        {/* Kata Mereka */}
         <section className="lg:col-span-7">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
