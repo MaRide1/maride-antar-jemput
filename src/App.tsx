@@ -164,9 +164,10 @@ function MainApp() {
   const [successInfo, setSuccessInfo] = useState<{
     open: boolean;
     orderId: string;
+    priceRaw: number;
     waText: string;
     savedToCloud: boolean;
-  }>({ open: false, orderId: '', waText: '', savedToCloud: false });
+  }>({ open: false, orderId: '', priceRaw: 0, waText: '', savedToCloud: false });
 
   // Review Modal
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -450,6 +451,7 @@ function MainApp() {
     setSuccessInfo({
       open: true,
       orderId: order.orderId,
+      priceRaw: order.priceRaw,
       waText,
       savedToCloud: cloudSaved,
     });
@@ -867,6 +869,7 @@ function MainApp() {
       <SuccessModal
         open={successInfo.open}
         orderId={successInfo.orderId}
+        priceRaw={successInfo.priceRaw}
         waText={successInfo.waText}
         savedToCloud={successInfo.savedToCloud}
         onEnableNotif={handleEnableNotif}

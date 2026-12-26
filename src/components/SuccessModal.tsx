@@ -1,9 +1,12 @@
-import { ArrowRight, Bell, CheckCircle2, MessageCircle } from 'lucide-react';
-import { WA_ADMIN_1, WA_ADMIN_2 } from '../lib/constants';
+import { ArrowRight, Bell, CheckCircle2, MessageCircle, QrCode } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { formatRupiah, WA_ADMIN_1, WA_ADMIN_2 } from '../lib/constants';
+import { generateDynamicQris, STATIC_QRIS } from '../lib/qris';
 
 interface SuccessModalProps {
   open: boolean;
   orderId: string;
+  priceRaw?: number;
   waText: string;
   savedToCloud: boolean;
   onEnableNotif: () => void;
@@ -14,6 +17,7 @@ interface SuccessModalProps {
 export function SuccessModal({
   open,
   orderId,
+  priceRaw = 0,
   waText,
   savedToCloud,
   onEnableNotif,
@@ -26,13 +30,19 @@ export function SuccessModal({
   const url1 = `https://api.whatsapp.com/send?phone=${WA_ADMIN_1}&text=${encoded}`;
   const url2 = `https://api.whatsapp.com/send?phone=${WA_ADMIN_2}&text=${encoded}`;
 
+  const isQrisReady =
+    STATIC_QRIS &&
+    !STATIC_QRIS.includes('TEMPEL_STRING_QRIS') &&
+    priceRaw > 0;
+  const dynamicQris = isQrisReady ? generateDynamicQris(priceRaw) : '';
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-sm bg-white dark:bg-[#1e293b] rounded-3xl p-6 text-center shadow-2xl animate-fade-in">
+      <div className="w-full max-w-sm bg-white dark:bg-[#1e293b] rounded-3xl p-6 text-center shadow-2xl animate-fade-in max-h-[92dvh] overflow-y-auto">
         <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-2" />
         <h2 className="text-xl font-extrabold text-[#013880] dark:text-[#EAA32A]">
           Tinggal satu langkah lagi
@@ -41,7 +51,27 @@ export function SuccessModal({
           ID Pesanan: <strong className="text-slate-800 dark:text-slate-200">{orderId}</strong>
           {savedToCloud ? ' · Tersimpan & terlacak' : ' · Tersimpan lokal'}
         </p>
-        <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 mb-5 leading-relaxed">
+
+        {/* QRIS Dinamis otomatis */}
+        {isQrisReady && (
+          <div className="mt-4 p-4 rounded-2xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 space-y-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#013880] dark:text-[#EAA32A]">
+              <QrCode className="w-4 h-4" />
+              Scan QRIS (Nominal Otomatis)
+            </div>
+            <div className="bg-white p-3 rounded-xl inline-block shadow-sm">
+              <QRCodeSVG value={dynamicQris} size={180} />
+            </div>
+            <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+              {formatRupiah(priceRaw)}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+              Nominal sudah otomatis terisi saat di-scan pakai m-banking / e-wallet. Kirim bukti bayar ke WA admin ya.
+            </p>
+          </div>
+        )}
+
+        <p className="text-sm text-slate-600 dark:text-slate-300 mt-3 mb-4 leading-relaxed">
           Kirim pesananmu ke admin lewat WhatsApp supaya cepat diproses oleh driver.
         </p>
 
