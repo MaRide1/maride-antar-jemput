@@ -1,6 +1,14 @@
 import type { ServiceItem } from '../types';
 
 export const ADMIN_EMAIL = 'agusnurhidayatpurwaadji@gmail.com';
+export const ADMIN_EMAILS = [
+  'agusnurhidayatpurwaadji@gmail.com',
+  'halomaride@gmail.com',
+];
+export const isAdminEmail = (email?: string | null): boolean => {
+  return Boolean(email && ADMIN_EMAILS.includes(email.toLowerCase()));
+};
+export const DRIVER_SHEET_WEBHOOK_URL = 'PASTE_URL_WEB_APP_APPS_SCRIPT_KAMU_DI_SINI';
 export const WA_ADMIN_1: string = '6289523819011';
 export const WA_ADMIN_2: string = '';
 
