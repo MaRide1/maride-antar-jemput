@@ -188,7 +188,7 @@ function MainApp() {
   }, []);
 
   const isAdmin = useMemo(() => {
-    return Boolean(user?.emailVerified && isAdminEmail(user.email));
+    return Boolean(user && isAdminEmail(user.email));
   }, [user]);
 
   // Apply dark class to <html>
@@ -206,7 +206,7 @@ function MainApp() {
     testConnection();
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
-      if (nextUser && nextUser.emailVerified) {
+      if (nextUser) {
         try {
           const driverSnap = await getDoc(doc(db, 'drivers', nextUser.uid));
           setIsDriver(Boolean(driverSnap.exists() && driverSnap.data()?.active === true));
