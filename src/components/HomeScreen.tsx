@@ -48,8 +48,23 @@ export function HomeScreen({
 
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
-      {/* Hero Navy Header */}
+      {/* Hero Navy Header dengan Video Background */}
       <header className="relative overflow-hidden bg-gradient-to-br from-[#013880] to-[#00214d] text-white rounded-b-[28px] lg:rounded-3xl lg:mx-6 lg:mt-6 px-5 sm:px-7 pt-5 pb-16 lg:py-12">
+        {/* Video Background */}
+        <video
+          src="/hero-banner.mp4"
+          autoPlay
+          loop
+          muted
+          playsInline
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-60"
+        />
+        {/* Overlay biru gelap agar tulisan putih tetap tajam */}
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#013880]/75 to-[#00214d]/80"
+          aria-hidden="true"
+        />
+
         <div
           className="pointer-events-none absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/[0.07]"
           aria-hidden="true"
@@ -258,6 +273,23 @@ export function HomeScreen({
               Makanan, fotokopi, ATK, dan kebutuhan kos
             </p>
             <ShoppingBag
+              className="w-20 h-20 absolute -right-2 -bottom-2 text-white/20"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenOrder('Ojek Motor')}
+            className="flex-none w-[84%] sm:w-[68%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-5 min-h-[126px] bg-gradient-to-br from-[#0f766e] to-[#14b8a6] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
+          >
+            <h3 className="text-base sm:text-lg font-extrabold leading-snug max-w-[75%]">
+              Motor mogok? Kami bantu.
+            </h3>
+            <p className="text-xs text-teal-50 mt-1.5 max-w-[75%] font-medium">
+              Panggil teknisi &amp; bantuan langsung ke lokasi
+            </p>
+            <Wrench
               className="w-20 h-20 absolute -right-2 -bottom-2 text-white/20"
               aria-hidden="true"
             />
