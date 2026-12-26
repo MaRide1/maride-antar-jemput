@@ -15,10 +15,7 @@ export type ServiceId =
   | 'Anjem Mobil'
   | 'Jasa Antar Makanan'
   | 'Jasa Belanja (Titip Beli)'
-  | 'Servis AC'
-  | 'Servis Motor'
-  | 'Remap ECU'
-  | 'Scan Injeksi Honda';
+  | 'Servis Motor';
 
 export interface ServiceItem {
   id: ServiceId;
@@ -27,7 +24,7 @@ export interface ServiceItem {
   priceStart: string;
   iconBg: string;
   darkIconBg: string;
-  iconName: 'bike' | 'car' | 'utensils' | 'shopping' | 'snowflake' | 'wrench' | 'cpu' | 'plug';
+  iconName: 'bike' | 'car' | 'utensils' | 'shopping' | 'wrench';
   category: 'ride' | 'delivery' | 'service';
 }
 

@@ -52,9 +52,9 @@ export function TarifScreen({ onOpenOrder }: TarifScreenProps) {
             ))}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-            Tarif antar dihitung dari jarak jalan (Rp 3.000/km untuk motor/makanan/jastip dengan
-            minimum Rp 7.000, dan Rp 14.000/km untuk mobil). Untuk servis, remap &amp; scan, harga
-            final dikonfirmasi admin setelah pesanan masuk.
+            Tarif antar dihitung dari jarak jalan (minimum Rp 8.000 untuk motor/makanan/jastip,
+            dan mulai Rp 16.000 untuk mobil). Untuk servis motor, harga final dikonfirmasi admin
+            setelah pesanan masuk.
           </p>
         </div>
 

@@ -12,7 +12,7 @@ export const SERVICES: ServiceItem[] = [
     id: 'Ojek Motor',
     label: 'Antar Jemput Motor',
     tarifLabel: 'Antar Jemput Motor',
-    priceStart: 'Mulai Rp 7.000',
+    priceStart: 'Mulai Rp 8.000',
     iconBg: '#eaf1fa',
     darkIconBg: '#172554',
     iconName: 'bike',
@@ -22,7 +22,7 @@ export const SERVICES: ServiceItem[] = [
     id: 'Anjem Mobil',
     label: 'Antar Jemput Mobil',
     tarifLabel: 'Antar Jemput Mobil',
-    priceStart: 'Rp 14.000 / km',
+    priceStart: 'Mulai Rp 16.000',
     iconBg: '#e0f2fe',
     darkIconBg: '#0c4a6e',
     iconName: 'car',
@@ -32,7 +32,7 @@ export const SERVICES: ServiceItem[] = [
     id: 'Jasa Antar Makanan',
     label: 'Antar Makanan',
     tarifLabel: 'Antar Makanan',
-    priceStart: 'Mulai Rp 7.000',
+    priceStart: 'Mulai Rp 8.000',
     iconBg: '#f3e8ff',
     darkIconBg: '#3b0764',
     iconName: 'utensils',
@@ -42,21 +42,11 @@ export const SERVICES: ServiceItem[] = [
     id: 'Jasa Belanja (Titip Beli)',
     label: 'Jastip',
     tarifLabel: 'Jastip (Titip Beli)',
-    priceStart: 'Mulai Rp 7.000',
+    priceStart: 'Mulai Rp 8.000',
     iconBg: '#fef9c3',
     darkIconBg: '#422006',
     iconName: 'shopping',
     category: 'delivery',
-  },
-  {
-    id: 'Servis AC',
-    label: 'Servis AC',
-    tarifLabel: 'Servis & Bersihin AC',
-    priceStart: 'Mulai Rp 85.000',
-    iconBg: '#dcfce7',
-    darkIconBg: '#052e16',
-    iconName: 'snowflake',
-    category: 'service',
   },
   {
     id: 'Servis Motor',
@@ -66,26 +56,6 @@ export const SERVICES: ServiceItem[] = [
     iconBg: '#fef3c7',
     darkIconBg: '#451a03',
     iconName: 'wrench',
-    category: 'service',
-  },
-  {
-    id: 'Remap ECU',
-    label: 'Remap ECU',
-    tarifLabel: 'Remap ECU Motor',
-    priceStart: 'Mulai Rp 250.000',
-    iconBg: '#fee2e2',
-    darkIconBg: '#450a0a',
-    iconName: 'cpu',
-    category: 'service',
-  },
-  {
-    id: 'Scan Injeksi Honda',
-    label: 'Scan Honda',
-    tarifLabel: 'Scan Motor Honda',
-    priceStart: 'Mulai Rp 100.000',
-    iconBg: '#ffedd5',
-    darkIconBg: '#431407',
-    iconName: 'plug',
     category: 'service',
   },
 ];
@@ -138,11 +108,7 @@ export const HOW_IT_WORKS = [
 ];
 
 export const isOnSiteService = (serviceName: string): boolean => {
-  return (
-    serviceName.includes('Servis') ||
-    serviceName.includes('Remap') ||
-    serviceName.includes('Scan')
-  );
+  return serviceName.includes('Servis');
 };
 
 export const isShoppingService = (serviceName: string): boolean => {
@@ -161,10 +127,11 @@ export const calculatePrice = (serviceName: string, distanceKm: number): number 
   if (isOnSiteService(serviceName)) return 0;
   if (!distanceKm || distanceKm <= 0) return 0;
   if (serviceName.includes('Mobil')) {
-    return Math.round(distanceKm * 14000);
+    const mobilPrice = Math.round(distanceKm * 16000);
+    return mobilPrice < 16000 ? 16000 : mobilPrice;
   }
   const motorPrice = Math.round(distanceKm * 3000);
-  return motorPrice < 7000 ? 7000 : motorPrice;
+  return motorPrice < 8000 ? 8000 : motorPrice;
 };
 
 export const formatRupiah = (amount: number): string => {

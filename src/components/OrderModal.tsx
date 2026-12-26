@@ -68,13 +68,9 @@ export function OrderModal({
   const [tanggal, setTanggal] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Extra fields for on-site services
+  // Extra fields for on-site service (Servis Motor)
   const [kendalaMotor, setKendalaMotor] = useState('');
   const [sejakKapan, setSejakKapan] = useState('');
-  const [tipeMotor, setTipeMotor] = useState('');
-  const [spekRemap, setSpekRemap] = useState('');
-  const [keluhanAC, setKeluhanAC] = useState('');
-  const [sejakKapanAC, setSejakKapanAC] = useState('');
 
   // GPS & Map picker
   const [jemputCoords, setJemputCoords] = useState<Coords>({ lat: null, lng: null });
@@ -268,10 +264,6 @@ export function OrderModal({
     let finalNotes = notes.trim();
     if (serviceName.includes('Servis Motor')) {
       finalNotes = `KENDALA: ${kendalaMotor.trim() || '-'}\nSEJAK: ${sejakKapan.trim() || '-'}\nCatatan: ${finalNotes || '-'}`;
-    } else if (serviceName.includes('Remap') || serviceName.includes('Scan')) {
-      finalNotes = `MOTOR: ${tipeMotor.trim() || '-'}\nREQ SPEK: ${spekRemap.trim() || '-'}\nCatatan: ${finalNotes || '-'}`;
-    } else if (serviceName.includes('Servis AC')) {
-      finalNotes = `KELUHAN AC: ${keluhanAC.trim() || '-'}\nSEJAK/TIPE: ${sejakKapanAC.trim() || '-'}\nCatatan: ${finalNotes || '-'}`;
     }
     finalNotes = finalNotes.slice(0, 1000);
 
@@ -605,64 +597,6 @@ export function OrderModal({
                     onChange={(e) => setSejakKapan(e.target.value)}
                     placeholder="Misal: Tadi pagi / 3 hari lalu"
                     className="w-full min-h-[42px] px-3 rounded-lg bg-white dark:bg-[#1e293b] border border-amber-200 dark:border-amber-800 text-sm text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-            )}
-
-            {(serviceName.includes('Remap') || serviceName.includes('Scan')) && (
-              <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 rounded-xl p-3 space-y-2.5">
-                <div>
-                  <label className="block text-xs font-bold text-rose-900 dark:text-rose-200 mb-1">
-                    Tipe Motor (Honda / Yamaha dll)
-                  </label>
-                  <input
-                    type="text"
-                    value={tipeMotor}
-                    onChange={(e) => setTipeMotor(e.target.value)}
-                    placeholder="Misal: Vario 150 2019 / CBR150R"
-                    className="w-full min-h-[42px] px-3 rounded-lg bg-white dark:bg-[#1e293b] border border-rose-200 dark:border-rose-800 text-sm text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-rose-900 dark:text-rose-200 mb-1">
-                    Request Spek &amp; Detail
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={spekRemap}
-                    onChange={(e) => setSpekRemap(e.target.value)}
-                    placeholder="Misal: Limit RPM 11.000, cek kode MIL, dll."
-                    className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#1e293b] border border-rose-200 dark:border-rose-800 text-sm text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-            )}
-
-            {serviceName.includes('Servis AC') && (
-              <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 rounded-xl p-3 space-y-2.5">
-                <div>
-                  <label className="block text-xs font-bold text-sky-900 dark:text-sky-200 mb-1">
-                    Keluhan AC
-                  </label>
-                  <input
-                    type="text"
-                    value={keluhanAC}
-                    onChange={(e) => setKeluhanAC(e.target.value)}
-                    placeholder="Misal: Kurang dingin, bocor/netes, bau, mati total"
-                    className="w-full min-h-[42px] px-3 rounded-lg bg-white dark:bg-[#1e293b] border border-sky-200 dark:border-sky-800 text-sm text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-sky-900 dark:text-sky-200 mb-1">
-                    Sejak Kapan &amp; Tipe AC
-                  </label>
-                  <input
-                    type="text"
-                    value={sejakKapanAC}
-                    onChange={(e) => setSejakKapanAC(e.target.value)}
-                    placeholder="Misal: Sejak seminggu lalu, AC split 1PK"
-                    className="w-full min-h-[42px] px-3 rounded-lg bg-white dark:bg-[#1e293b] border border-sky-200 dark:border-sky-800 text-sm text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
