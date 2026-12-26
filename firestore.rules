@@ -1,0 +1,217 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'agusnurhidayatpurwaadji@gmail.com';
+    }
+
+    function isDriver() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/drivers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.active == true;
+    }
+
+    function isOrderOwner(data) {
+      return isSignedIn() && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidOrderStatus(st) {
+      return st in ['MENUNGGU DRIVER', 'DIPICKUP', 'SELESAI', 'BATAL'];
+    }
+
+    function isValidOrderStage(stage) {
+      return stage in ['WAIT', 'DIAMBIL', 'MENUJU LOKASI', 'DALAM PERJALANAN', 'SELESAI', 'BATAL'];
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidOrderFields(data) {
+      return data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 40 && data.orderId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 24 &&
+        data.sosmed is string && data.sosmed.size() <= 60 &&
+        data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 60 &&
+        data.pickupAddress is string && data.pickupAddress.size() >= 2 && data.pickupAddress.size() <= 300 &&
+        data.destination is string && data.destination.size() <= 300 &&
+        data.pickupTime is string && data.pickupTime.size() <= 80 &&
+        data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 200 &&
+        data.mapsLink is string && data.mapsLink.size() <= 500 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.estimatedPrice is string && data.estimatedPrice.size() <= 60 &&
+        data.priceRaw is number && data.priceRaw >= 0 && data.priceRaw <= 10000000 &&
+        data.adminFee is number && data.adminFee >= 0 && data.adminFee <= 10000000 &&
+        data.driverPayout is number && data.driverPayout >= 0 && data.driverPayout <= 10000000 &&
+        isValidOrderStatus(data.status) &&
+        isValidOrderStage(data.stage) &&
+        data.driverUid is string && data.driverUid.size() <= 128 &&
+        data.driverName is string && data.driverName.size() <= 80 &&
+        data.completedAt is string && data.completedAt.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderCreate(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'ownerUid', 'customerName', 'phone', 'sosmed', 'serviceName',
+          'pickupAddress', 'destination', 'pickupTime', 'distanceKm', 'mapsLink',
+          'notes', 'estimatedPrice', 'priceRaw', 'adminFee', 'driverPayout',
+          'status', 'stage', 'driverUid', 'driverName', 'completedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'ownerUid', 'customerName', 'phone', 'sosmed', 'serviceName',
+          'pickupAddress', 'destination', 'pickupTime', 'distanceKm', 'mapsLink',
+          'notes', 'estimatedPrice', 'priceRaw', 'adminFee', 'driverPayout',
+          'status', 'stage', 'driverUid', 'driverName', 'completedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidOrderFields(data) &&
+        data.orderId == orderId &&
+        data.ownerUid == request.auth.uid &&
+        data.status == 'MENUNGGU DRIVER' &&
+        data.stage == 'WAIT' &&
+        data.driverUid == '' &&
+        data.driverName == '-' &&
+        data.completedAt == '' &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidOrderUpdate(data) {
+      return isValidOrderFields(data) &&
+        data.orderId == existing().orderId &&
+        data.ownerUid == existing().ownerUid &&
+        data.createdAt == existing().createdAt &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidReviewCreate(data) {
+      return data.keys().hasAll(['authorUid', 'authorName', 'rating', 'comment', 'orderId', 'serviceName', 'createdAt']) &&
+        data.keys().hasOnly(['authorUid', 'authorName', 'rating', 'comment', 'orderId', 'serviceName', 'createdAt']) &&
+        data.authorUid is string && data.authorUid == request.auth.uid && data.authorUid.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        data.rating in [1, 2, 3, 4, 5] &&
+        data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 600 &&
+        data.orderId is string && data.orderId.size() <= 40 &&
+        data.serviceName is string && data.serviceName.size() <= 60 &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidDriver(data, driverUid) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'vehicle', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'vehicle', 'active', 'createdAt']) &&
+        data.uid is string && data.uid == driverUid && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.vehicle in ['Motor', 'Mobil', 'Motor & Mobil', 'Teknisi'] &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------- /orders/{orderId} ----------
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        isOrderOwner(existing()) || isDriver() || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().ownerUid == request.auth.uid || isDriver() || isAdmin()
+      );
+
+      allow create: if isVerified() && isValidId(orderId) && isValidOrderCreate(incoming(), orderId);
+
+      allow update: if isVerified() && isValidId(orderId) && isValidOrderUpdate(incoming()) && (
+        // Tier 1: Admin override (can adjust status, driver, final price quote)
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'stage', 'driverUid', 'driverName', 'completedAt',
+          'estimatedPrice', 'priceRaw', 'adminFee', 'driverPayout', 'updatedAt'
+        ])) ||
+        // Tier 2: Driver actions (blocked once order reaches terminal state)
+        (isDriver() && !(existing().status in ['SELESAI', 'BATAL']) && (
+          // Action: Claim a waiting order
+          (existing().status == 'MENUNGGU DRIVER' &&
+            incoming().status == 'DIPICKUP' &&
+            incoming().stage == 'DIAMBIL' &&
+            incoming().driverUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stage', 'driverUid', 'driverName', 'updatedAt'])) ||
+          // Action: Advance active stage (assigned driver only)
+          (existing().status == 'DIPICKUP' &&
+            existing().driverUid == request.auth.uid &&
+            incoming().status == 'DIPICKUP' &&
+            incoming().stage in ['MENUJU LOKASI', 'DALAM PERJALANAN'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'updatedAt'])) ||
+          // Action: Complete active order (assigned driver only)
+          (existing().status == 'DIPICKUP' &&
+            existing().driverUid == request.auth.uid &&
+            incoming().status == 'SELESAI' &&
+            incoming().stage == 'SELESAI' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stage', 'completedAt', 'updatedAt'])) ||
+          // Action: Release back to waiting queue (assigned driver only)
+          (existing().status == 'DIPICKUP' &&
+            existing().driverUid == request.auth.uid &&
+            incoming().status == 'MENUNGGU DRIVER' &&
+            incoming().stage == 'WAIT' &&
+            incoming().driverUid == '' &&
+            incoming().driverName == '-' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stage', 'driverUid', 'driverName', 'updatedAt']))
+        )) ||
+        // Tier 3: Order owner may cancel only while still waiting for a driver
+        (isOrderOwner(existing()) &&
+          existing().status == 'MENUNGGU DRIVER' &&
+          incoming().status == 'BATAL' &&
+          incoming().stage == 'BATAL' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stage', 'updatedAt']))
+      );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // ---------- /reviews/{reviewId} ----------
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isVerified() && isValidId(reviewId) && isValidReviewCreate(incoming());
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(reviewId) && (
+        existing().authorUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    // ---------- /drivers/{driverUid} ----------
+    match /drivers/{driverUid} {
+      allow get: if isVerified() && isValidId(driverUid) && (
+        request.auth.uid == driverUid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(driverUid) && isValidDriver(incoming(), driverUid) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(driverUid) && isValidDriver(incoming(), driverUid) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(driverUid);
+    }
+  }
+}

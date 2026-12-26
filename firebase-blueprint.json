@@ -1,0 +1,256 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "Customer order for ITS Antar Jemput services (ride, delivery, jastip, or home/vehicle service).",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Human-readable order identifier (e.g. ITS-261225-AB12)."
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the customer who placed the order."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Customer full name or nickname."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24,
+          "description": "Customer WhatsApp phone number."
+        },
+        "sosmed": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional Instagram or TikTok handle."
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Service name (e.g. Ojek Motor, Anjem Mobil, Jasa Antar Makanan)."
+        },
+        "pickupAddress": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300,
+          "description": "Pickup or purchase location address."
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Destination address (or '-' for on-site service)."
+        },
+        "pickupTime": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Requested pickup time and date label."
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Estimated distance in kilometers."
+        },
+        "mapsLink": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Google Maps URL(s) for pickup and destination pins."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Order details, menu items, or vehicle/AC issue notes."
+        },
+        "estimatedPrice": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Formatted display price (e.g. Rp 10.500 or Menyesuaikan Admin)."
+        },
+        "priceRaw": {
+          "type": "number",
+          "description": "Numeric estimated price in IDR (0 if admin quote needed)."
+        },
+        "adminFee": {
+          "type": "number",
+          "description": "15% platform/admin share in IDR."
+        },
+        "driverPayout": {
+          "type": "number",
+          "description": "85% driver payout in IDR."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["MENUNGGU DRIVER", "DIPICKUP", "SELESAI", "BATAL"],
+          "description": "Top-level order lifecycle status."
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["WAIT", "DIAMBIL", "MENUJU LOKASI", "DALAM PERJALANAN", "SELESAI", "BATAL"],
+          "description": "Detailed tracking stepper stage."
+        },
+        "driverUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of assigned driver (or empty string)."
+        },
+        "driverName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name of assigned driver (or '-')."
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Formatted completion timestamp."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "orderId",
+        "ownerUid",
+        "customerName",
+        "phone",
+        "sosmed",
+        "serviceName",
+        "pickupAddress",
+        "destination",
+        "pickupTime",
+        "distanceKm",
+        "mapsLink",
+        "notes",
+        "estimatedPrice",
+        "priceRaw",
+        "adminFee",
+        "driverPayout",
+        "status",
+        "stage",
+        "driverUid",
+        "driverName",
+        "completedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Public customer testimonial and rating for ITS Antar Jemput.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the reviewer."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Reviewer display nickname."
+        },
+        "rating": {
+          "type": "number",
+          "description": "Integer star rating between 1 and 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 600,
+          "description": "Review text shared by the customer."
+        },
+        "orderId": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional associated order ID."
+        },
+        "serviceName": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional service name being reviewed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when review was created."
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorName",
+        "rating",
+        "comment",
+        "orderId",
+        "serviceName",
+        "createdAt"
+      ]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Registered driver account authorized to accept and update ITS Antar Jemput orders.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Driver Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Driver display name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Driver Google email address."
+        },
+        "vehicle": {
+          "type": "string",
+          "enum": ["Motor", "Mobil", "Motor & Mobil", "Teknisi"],
+          "description": "Primary vehicle or service capability."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the driver is authorized to take orders."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when driver record was added."
+        }
+      },
+      "required": ["uid", "name", "email", "vehicle", "active", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing contact info and route details. Restricted to order owner, authorized drivers, and admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Publicly readable customer reviews and star ratings."
+    },
+    "/drivers/{driverUid}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Authorized driver registry managed by admin."
+    }
+  }
+}

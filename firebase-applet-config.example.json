@@ -1,0 +1,9 @@
+{
+  "projectId": "ISI_PROJECT_ID",
+  "appId": "ISI_APP_ID",
+  "apiKey": "ISI_API_KEY",
+  "authDomain": "ISI_AUTH_DOMAIN",
+  "firestoreDatabaseId": "ISI_DATABASE_ID",
+  "storageBucket": "ISI_STORAGE_BUCKET",
+  "messagingSenderId": "ISI_MESSAGING_SENDER_ID"
+}

@@ -1,0 +1,10 @@
+{
+  "name": " MaRide Antar Jempur",
+  "description": "Partner aktivitas kampus — antar jemput motor \u0026 mobil, antar makanan, jastip, servis AC \u0026 motor di sekitar Kampus Malang.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
