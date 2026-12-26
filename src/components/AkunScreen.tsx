@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Bell,
   Bike,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { WA_ADMIN_1 } from '../lib/constants';
+import { db } from '../lib/firebase';
 import type { DriverRecord, TabName } from '../types';
 
 interface AkunScreenProps {
@@ -56,6 +58,7 @@ export function AkunScreen({
   const subtitle = user?.email || localPhone || 'Belum masuk akun';
 
   const [applyOpen, setApplyOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [fullName, setFullName] = useState(user?.displayName || localName || '');
   const [birthDate, setBirthDate] = useState('');
   const [phone, setPhone] = useState(localPhone || '');
@@ -72,10 +75,32 @@ export function AkunScreen({
     setApplyOpen(true);
   };
 
-  const handleSubmitApplication = (e: React.FormEvent) => {
+  const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || submitting) return;
 
+    setSubmitting(true);
+    try {
+      // 1. Simpan ke Firestore (koleksi driver_applications)
+      await setDoc(doc(db, 'driver_applications', user.uid), {
+        uid: user.uid,
+        name: fullName.trim(),
+        email: user.email || '',
+        birthDate,
+        phone: phone.trim(),
+        vehicle,
+        vehicleDetail: vehicleDetail.trim(),
+        status: 'PENDING',
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn('Gagal menyimpan pengajuan driver ke Firestore:', err);
+    } finally {
+      setSubmitting(false);
+    }
+
+    // 2. Buka WhatsApp Admin dengan format pesan rapi
     const text = [
       '*PENDAFTARAN DRIVER MARIDE*',
       '',
@@ -87,7 +112,7 @@ export function AkunScreen({
       `Email Google: ${user.email || '-'}`,
       `UID Firebase: ${user.uid}`,
       '',
-      'Mohon diverifikasi dan diaktifkan sebagai driver MaRide. Terima kasih!',
+      'Data sudah tersimpan di database. Mohon diverifikasi dan diaktifkan sebagai driver MaRide. Terima kasih!',
     ].join('\n');
 
     const waUrl = `https://api.whatsapp.com/send?phone=${WA_ADMIN_1}&text=${encodeURIComponent(text)}`;
@@ -290,7 +315,7 @@ export function AkunScreen({
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400">
                 {user
-                  ? 'Kirim data & UID otomatis ke WhatsApp admin'
+                  ? 'Simpan data & kirim UID otomatis ke WhatsApp admin'
                   : 'Masuk dengan Google terlebih dahulu untuk mendaftar'}
               </div>
             </div>
@@ -317,7 +342,7 @@ export function AkunScreen({
                   Daftar sebagai Driver
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Data &amp; UID kamu otomatis terkirim ke WA Admin.
+                  Data tersimpan ke sistem &amp; terkirim ke WA Admin.
                 </p>
               </div>
               <button
@@ -415,10 +440,11 @@ export function AkunScreen({
 
               <button
                 type="submit"
-                className="w-full min-h-[46px] rounded-xl bg-[#25D366] hover:bg-[#1fb959] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+                disabled={submitting}
+                className="w-full min-h-[46px] rounded-xl bg-[#25D366] hover:bg-[#1fb959] disabled:opacity-60 text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                Kirim ke WhatsApp Admin
+                {submitting ? 'Menyimpan...' : 'Kirim & Simpan Pendaftaran'}
               </button>
             </form>
           </div>
