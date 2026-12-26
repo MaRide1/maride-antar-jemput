@@ -1,9 +1,9 @@
 {
-  "projectId": "maride-antar-jemput",
-  "appId": "1:1005682503969:web:665bfa4630c55460f40e60",
-  "apiKey": "AIzaSyAhRe4KMpf68CSPaJFb2ML82Yhh2a2pMtc",
-  "authDomain": "maride-antar-jemput.firebaseapp.com",
+  "projectId": "maride-app-id",
+  "appId": "1:1005575860792:web:636ab8171758c0f50e6ccd",
+  "apiKey": "AIzaSyDfutzFTT9eOG4k-dxXM021Zelj26am0Bs",
+  "authDomain": "maride-app-id.firebaseapp.com",
   "firestoreDatabaseId": "(default)",
-  "storageBucket": "maride-antar-jemput.firebasestorage.app",
-  "messagingSenderId": "1005682503969"
+  "storageBucket": "maride-app-id.firebasestorage.app",
+  "messagingSenderId": "1005575860792"
 }
