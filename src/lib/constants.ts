@@ -8,7 +8,8 @@ export const ADMIN_EMAILS = [
 export const isAdminEmail = (email?: string | null): boolean => {
   return Boolean(email && ADMIN_EMAILS.includes(email.toLowerCase()));
 };
-export const DRIVER_SHEET_WEBHOOK_URL = 'PASTE_URL_WEB_APP_APPS_SCRIPT_KAMU_DI_SINI';
+export const DRIVER_SHEET_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbxUwxBgR2WaOBAaJm2zuih2XSaJ8X4TXozUMkTkZ9qBJWKgzKtCDR_FwEtiND5v7WwVJw/exec';
 export const WA_ADMIN_1: string = '6289523819011';
 export const WA_ADMIN_2: string = '';
 
