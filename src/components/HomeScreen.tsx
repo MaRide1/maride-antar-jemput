@@ -80,8 +80,7 @@ export function HomeScreen({
               Mau ke mana hari ini?
             </h1>
             <p className="hidden lg:block text-sm text-blue-100/85 mt-3 max-w-xl leading-relaxed">
-              Antar jemput motor &amp; mobil, pesan makanan, jastip kebutuhan kos, hingga servis AC
-              dan motor langsung ke lokasi di sekitar kampus Malang.
+              Antar jemput motor &amp; mobil, pesan makanan, jastip kebutuhan kos, dan motor langsung ke lokasi di sekitar kampus Malang.
             </p>
           </div>
 
@@ -259,23 +258,6 @@ export function HomeScreen({
               Makanan, fotokopi, ATK, dan kebutuhan kos
             </p>
             <ShoppingBag
-              className="w-20 h-20 absolute -right-2 -bottom-2 text-white/20"
-              aria-hidden="true"
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenOrder('Servis AC')}
-            className="flex-none w-[84%] sm:w-[68%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-5 min-h-[126px] bg-gradient-to-br from-[#047857] to-[#10b981] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
-          >
-            <h3 className="text-base sm:text-lg font-extrabold leading-snug max-w-[75%]">
-              Servis langsung ke kosan
-            </h3>
-            <p className="text-xs text-emerald-50 mt-1.5 max-w-[75%] font-medium">
-              AC, motor, remap &amp; scan tanpa antre bengkel
-            </p>
-            <Wrench
               className="w-20 h-20 absolute -right-2 -bottom-2 text-white/20"
               aria-hidden="true"
             />
