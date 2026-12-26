@@ -212,21 +212,35 @@ export function OrderModal({
       onToast('Perangkat ini tidak mendukung GPS.');
       return;
     }
-    onToast('Mengambil lokasi saat ini...');
+    onToast('Mengambil lokasi akurat saat ini...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setJemputCoords(coords);
-        if (!alamat.trim()) {
-          setAlamat('Lokasi saya saat ini');
-        }
-        onToast('Titik GPS jemput tersimpan');
+        setAlamat(
+          `Lokasi saya (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)})`
+        );
+        setActiveMapMode('jemput');
+        onToast(
+          `Titik GPS akurat tersimpan (±${Math.round(pos.coords.accuracy)} m)`
+        );
         if (tujuanCoords.lat !== null) {
           triggerAutoDistance(coords, tujuanCoords, true);
         }
       },
-      () => {
-        onToast('Izin lokasi ditolak. Kamu bisa tandai titik di peta.');
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          onToast('Izin lokasi ditolak. Aktifkan izin lokasi browser lalu coba lagi.');
+        } else if (err.code === err.TIMEOUT) {
+          onToast('Waktu habis mencari GPS. Coba tandai titik manual di peta.');
+        } else {
+          onToast('GPS tidak tersedia. Kamu bisa tandai titik di peta.');
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
       }
     );
   };
