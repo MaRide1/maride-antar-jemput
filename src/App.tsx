@@ -52,6 +52,7 @@ import {
   setSfxMuted,
 } from './lib/sfx';
 import type {
+  DriverApplicationRecord,
   DriverRecord,
   OrderRecord,
   OrderStage,
@@ -155,6 +156,7 @@ function MainApp() {
   const [localOrders, setLocalOrders] = useState<OrderRecord[]>(() => readLocalOrders());
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
+  const [driverApplications, setDriverApplications] = useState<DriverApplicationRecord[]>([]);
 
   // Order Modal
   const [orderModalOpen, setOrderModalOpen] = useState(false);
@@ -355,6 +357,45 @@ function MainApp() {
       },
       (err) => {
         console.warn('Drivers list listener warning:', err);
+      }
+    );
+    return unsub;
+  }, [authReady, user, isAdmin]);
+
+  // Admin driver applications live subscription
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin) {
+      setDriverApplications([]);
+      return;
+    }
+    const q = query(collection(db, 'driver_applications'), limit(50));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: DriverApplicationRecord[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const created = data.createdAt;
+            return {
+              uid: String(data.uid || d.id),
+              name: String(data.name || ''),
+              email: String(data.email || ''),
+              birthDate: String(data.birthDate || ''),
+              phone: String(data.phone || ''),
+              vehicle: (data.vehicle as DriverApplicationRecord['vehicle']) || 'Motor',
+              vehicleDetail: String(data.vehicleDetail || ''),
+              simUrl: String(data.simUrl || ''),
+              stnkUrl: String(data.stnkUrl || ''),
+              status: (data.status as DriverApplicationRecord['status']) || 'PENDING',
+              createdAtMs: created instanceof Timestamp ? created.toMillis() : Date.now(),
+            };
+          })
+          .filter((a) => a.status === 'PENDING')
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setDriverApplications(list);
+      },
+      (err) => {
+        console.warn('Driver applications listener warning:', err);
       }
     );
     return unsub;
@@ -591,6 +632,37 @@ function MainApp() {
     }
   };
 
+  const handleApproveApplication = async (app: DriverApplicationRecord) => {
+    await handleSaveDriver({
+      uid: app.uid,
+      name: app.name,
+      email: app.email,
+      vehicle: app.vehicle,
+      active: true,
+    });
+    try {
+      await updateDoc(doc(db, 'driver_applications', app.uid), {
+        status: 'APPROVED',
+        reviewedAt: serverTimestamp(),
+      });
+      showToast(`Driver ${app.name} disetujui & aktif`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `driver_applications/${app.uid}`);
+    }
+  };
+
+  const handleRejectApplication = async (app: DriverApplicationRecord) => {
+    try {
+      await updateDoc(doc(db, 'driver_applications', app.uid), {
+        status: 'REJECTED',
+        reviewedAt: serverTimestamp(),
+      });
+      showToast(`Pengajuan ${app.name} ditolak`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `driver_applications/${app.uid}`);
+    }
+  };
+
   const handleSubmitReview = async (data: {
     authorName: string;
     rating: number;
@@ -798,6 +870,7 @@ function MainApp() {
               isDriver={isDriver}
               orders={allDriverOrders}
               drivers={drivers}
+              applications={driverApplications}
               onBack={() => goTab('akun')}
               onSignIn={handleSignInGoogle}
               onClaimOrder={handleClaimOrder}
@@ -807,6 +880,8 @@ function MainApp() {
               onCancelOrder={handleCancelOrder}
               onUpdateQuote={handleUpdateQuote}
               onSaveDriver={handleSaveDriver}
+              onApproveApplication={handleApproveApplication}
+              onRejectApplication={handleRejectApplication}
             />
           )}
         </main>

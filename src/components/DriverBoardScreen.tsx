@@ -9,7 +9,12 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { formatRupiah } from '../lib/constants';
-import type { DriverRecord, OrderRecord, OrderStage } from '../types';
+import type {
+  DriverApplicationRecord,
+  DriverRecord,
+  OrderRecord,
+  OrderStage,
+} from '../types';
 
 interface DriverBoardScreenProps {
   user: User | null;
@@ -17,6 +22,7 @@ interface DriverBoardScreenProps {
   isDriver: boolean;
   orders: OrderRecord[];
   drivers: DriverRecord[];
+  applications: DriverApplicationRecord[];
   onBack: () => void;
   onSignIn: () => void;
   onClaimOrder: (order: OrderRecord, driverDisplayName: string) => Promise<void>;
@@ -32,6 +38,8 @@ interface DriverBoardScreenProps {
     vehicle: DriverRecord['vehicle'];
     active: boolean;
   }) => Promise<void>;
+  onApproveApplication: (app: DriverApplicationRecord) => Promise<void>;
+  onRejectApplication: (app: DriverApplicationRecord) => Promise<void>;
 }
 
 export function DriverBoardScreen({
@@ -40,6 +48,7 @@ export function DriverBoardScreen({
   isDriver,
   orders,
   drivers,
+  applications,
   onBack,
   onSignIn,
   onClaimOrder,
@@ -49,6 +58,8 @@ export function DriverBoardScreen({
   onCancelOrder,
   onUpdateQuote,
   onSaveDriver,
+  onApproveApplication,
+  onRejectApplication,
 }: DriverBoardScreenProps) {
   const [filter, setFilter] = useState<'active' | 'done' | 'drivers'>('active');
   const [driverNameInput, setDriverNameInput] = useState(user?.displayName || 'Driver MaRide');
@@ -266,95 +277,176 @@ export function DriverBoardScreen({
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              Kelola Driver
+              Kelola Driver {applications.length > 0 ? `(${applications.length})` : ''}
             </button>
           )}
         </div>
 
         {/* Driver Registry (Admin only) */}
         {filter === 'drivers' && isAdmin ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <form
-              onSubmit={handleAddDriver}
-              className="lg:col-span-5 bg-white dark:bg-[#1e293b] rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800 space-y-3"
-            >
-              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
-                <UserPlus className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
-                Tambah Driver
-              </div>
-              <input
-                type="text"
-                required
-                value={newUid}
-                onChange={(e) => setNewUid(e.target.value)}
-                placeholder="Firebase UID driver"
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-              />
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Nama driver"
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-              />
-              <input
-                type="email"
-                required
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="Email Google driver"
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-              />
-              <select
-                value={newVehicle}
-                onChange={(e) => setNewVehicle(e.target.value as DriverRecord['vehicle'])}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-              >
-                <option value="Motor">Motor</option>
-                <option value="Mobil">Mobil</option>
-                <option value="Motor & Mobil">Motor &amp; Mobil</option>
-                <option value="Teknisi">Teknisi</option>
-              </select>
-              <button
-                type="submit"
-                className="w-full min-h-[44px] rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-sm font-bold cursor-pointer"
-              >
-                Simpan Driver
-              </button>
-            </form>
-
-            <div className="lg:col-span-7 bg-white dark:bg-[#1e293b] rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800">
+          <div className="space-y-5">
+            {/* Pengajuan Driver Masuk (1-klik Terima / Tolak) */}
+            <div className="bg-white dark:bg-[#1e293b] rounded-2xl p-5 shadow-sm border border-amber-200 dark:border-amber-800/60">
               <h2 className="text-sm font-extrabold text-slate-900 dark:text-white mb-3">
-                Daftar Driver Terdaftar
+                Pengajuan Driver Masuk ({applications.length})
               </h2>
-              {drivers.length === 0 ? (
+              {applications.length === 0 ? (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Belum ada driver tambahan terdaftar.
+                  Belum ada pengajuan driver yang menunggu verifikasi.
                 </p>
               ) : (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {drivers.map((d) => (
-                    <div key={d.uid} className="py-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                          {d.name}
+                  {applications.map((app) => (
+                    <div
+                      key={app.uid}
+                      className="py-3.5 flex flex-wrap items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white">
+                          {app.name} · {app.vehicle}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          {d.email} · {d.vehicle} · {d.active ? 'Aktif' : 'Nonaktif'}
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {app.email}
+                          {app.phone ? ` · ${app.phone}` : ''}
+                          {app.birthDate ? ` · Lahir: ${app.birthDate}` : ''}
+                        </div>
+                        {app.vehicleDetail && (
+                          <div className="text-xs text-slate-600 dark:text-slate-300">
+                            Kendaraan: {app.vehicleDetail}
+                          </div>
+                        )}
+                        <div className="text-[11px] font-mono text-slate-400 break-all">
+                          UID: {app.uid}
+                        </div>
+                        <div className="flex flex-wrap gap-3 pt-1">
+                          {app.simUrl && (
+                            <a
+                              href={app.simUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-bold text-[#013880] dark:text-[#EAA32A] inline-flex items-center gap-1 underline"
+                            >
+                              Lihat SIM <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {app.stnkUrl && (
+                            <a
+                              href={app.stnkUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-bold text-[#013880] dark:text-[#EAA32A] inline-flex items-center gap-1 underline"
+                            >
+                              Lihat STNK <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onSaveDriver({ ...d, active: !d.active })}
-                        className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
-                      >
-                        {d.active ? 'Nonaktifkan' : 'Aktifkan'}
-                      </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onApproveApplication(app)}
+                          className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          Terima
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRejectApplication(app)}
+                          className="min-h-[38px] px-3.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-400 text-xs font-bold cursor-pointer"
+                        >
+                          Tolak
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <form
+                onSubmit={handleAddDriver}
+                className="lg:col-span-5 bg-white dark:bg-[#1e293b] rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800 space-y-3"
+              >
+                <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+                  <UserPlus className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
+                  Tambah Driver Manual
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={newUid}
+                  onChange={(e) => setNewUid(e.target.value)}
+                  placeholder="Firebase UID driver"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                />
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Nama driver"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                />
+                <input
+                  type="email"
+                  required
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="Email Google driver"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                />
+                <select
+                  value={newVehicle}
+                  onChange={(e) => setNewVehicle(e.target.value as DriverRecord['vehicle'])}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                >
+                  <option value="Motor">Motor</option>
+                  <option value="Mobil">Mobil</option>
+                  <option value="Motor & Mobil">Motor &amp; Mobil</option>
+                  <option value="Teknisi">Teknisi</option>
+                </select>
+                <button
+                  type="submit"
+                  className="w-full min-h-[44px] rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-sm font-bold cursor-pointer"
+                >
+                  Simpan Driver
+                </button>
+              </form>
+
+              <div className="lg:col-span-7 bg-white dark:bg-[#1e293b] rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800">
+                <h2 className="text-sm font-extrabold text-slate-900 dark:text-white mb-3">
+                  Daftar Driver Terdaftar
+                </h2>
+                {drivers.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Belum ada driver tambahan terdaftar.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {drivers.map((d) => (
+                      <div key={d.uid} className="py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {d.name}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {d.email} · {d.vehicle} · {d.active ? 'Aktif' : 'Nonaktif'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onSaveDriver({ ...d, active: !d.active })}
+                          className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                        >
+                          {d.active ? 'Nonaktifkan' : 'Aktifkan'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         ) : visibleOrders.length === 0 ? (
