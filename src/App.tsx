@@ -61,10 +61,10 @@ import type {
   TabName,
 } from './types';
 
-const LOCAL_ORDERS_KEY = 'its_anjem_local_orders';
-const PROFILE_NAME_KEY = 'its_anjem_nama';
-const PROFILE_PHONE_KEY = 'its_anjem_wa';
-const DARK_MODE_KEY = 'its_anjem_dark';
+const LOCAL_ORDERS_KEY = 'maride_local_orders';
+const PROFILE_NAME_KEY = 'maride_nama';
+const PROFILE_PHONE_KEY = 'maride_wa';
+const DARK_MODE_KEY = 'maride_dark';
 
 function readLocalOrders(): OrderRecord[] {
   try {
