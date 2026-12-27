@@ -4,6 +4,7 @@ import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import {
   addDoc,
   collection,
+  deleteField,
   doc,
   getDoc,
   limit,
@@ -65,6 +66,11 @@ const LOCAL_ORDERS_KEY = 'maride_local_orders';
 const PROFILE_NAME_KEY = 'maride_nama';
 const PROFILE_PHONE_KEY = 'maride_wa';
 const DARK_MODE_KEY = 'maride_dark';
+const ORDER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function buildOrderExpireAtTimestamp(): Timestamp {
+  return Timestamp.fromMillis(Date.now() + ORDER_TTL_MS);
+}
 
 function readLocalOrders(): OrderRecord[] {
   try {
@@ -533,6 +539,7 @@ function MainApp() {
       await updateDoc(doc(db, 'orders', order.orderId), {
         status: 'BATAL',
         stage: 'BATAL',
+        expireAt: buildOrderExpireAtTimestamp(),
         updatedAt: serverTimestamp(),
       });
       showToast('Pesanan dibatalkan');
@@ -580,6 +587,7 @@ function MainApp() {
         status: 'SELESAI',
         stage: 'SELESAI',
         completedAt,
+        expireAt: buildOrderExpireAtTimestamp(),
         updatedAt: serverTimestamp(),
       });
       playChime('selesai');
@@ -596,6 +604,7 @@ function MainApp() {
         stage: 'WAIT',
         driverUid: '',
         driverName: '-',
+        expireAt: deleteField(),
         updatedAt: serverTimestamp(),
       });
       showToast('Order dilepas kembali ke antrean');
