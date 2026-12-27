@@ -41,6 +41,15 @@
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
 }
 
+/* Cegah auto-zoom Safari iOS/iPad saat mengisi form order */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
