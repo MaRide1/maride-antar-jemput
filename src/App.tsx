@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -190,7 +190,7 @@ function MainApp() {
   }, []);
 
   const isAdmin = useMemo(() => {
-    return Boolean(user && isAdminEmail(user.email));
+    return Boolean(user && !user.isAnonymous && isAdminEmail(user.email));
   }, [user]);
 
   // Apply dark class to <html>
@@ -208,7 +208,7 @@ function MainApp() {
     testConnection();
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
-      if (nextUser) {
+      if (nextUser && !nextUser.isAnonymous) {
         try {
           const driverSnap = await getDoc(doc(db, 'drivers', nextUser.uid));
           setIsDriver(Boolean(driverSnap.exists() && driverSnap.data()?.active === true));
@@ -449,7 +449,6 @@ function MainApp() {
     waText: string,
     saveToCloud: boolean
   ) => {
-    // Cache customer contact locally for convenience
     try {
       localStorage.setItem(PROFILE_NAME_KEY, order.customerName);
       localStorage.setItem(PROFILE_PHONE_KEY, order.phone);
@@ -460,12 +459,26 @@ function MainApp() {
     }
 
     let cloudSaved = false;
-    if (saveToCloud && user) {
+    let activeUser = user || auth.currentUser;
+
+    // Jika belum login & order perlu masuk ke sistem Admin/Driver, buat sesi tamu anonim otomatis
+    if (saveToCloud && !activeUser) {
+      try {
+        const cred = await signInAnonymously(auth);
+        activeUser = cred.user;
+        setUser(cred.user);
+      } catch (err) {
+        console.warn('Anonymous sign-in gagal:', err);
+      }
+    }
+
+    if (saveToCloud && activeUser) {
       const path = 'orders';
       try {
         await setDoc(doc(db, path, order.orderId), {
           ...order,
-          ownerUid: user.uid,
+          ownerUid: activeUser.uid,
+          isGuest: Boolean(activeUser.isAnonymous),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -805,14 +818,14 @@ function MainApp() {
               onOpenOrder={openOrderModal}
               onGoTab={goTab}
               reviews={reviews}
-              customerName={user?.displayName || localName}
+              customerName={user?.isAnonymous ? localName : user?.displayName || localName}
             />
           )}
           {activeTab === 'tarif' && <TarifScreen onOpenOrder={openOrderModal} />}
           {activeTab === 'aktivitas' && (
             <AktivitasScreen
               orders={customerOrders}
-              isSignedIn={Boolean(user)}
+              isSignedIn={Boolean(user && !user.isAnonymous)}
               onRefresh={() => showToast('Status disinkronkan real-time')}
               onCancelOrder={handleCancelOrder}
               onReviewOrder={(order) => {
@@ -831,7 +844,7 @@ function MainApp() {
             <UlasanScreen
               reviews={reviews}
               user={user}
-              defaultName={user?.displayName || localName}
+              defaultName={user?.isAnonymous ? localName : user?.displayName || localName}
               reviewModalOpen={reviewModalOpen}
               reviewPrefillOrderId={reviewPrefill.orderId}
               reviewPrefillService={reviewPrefill.serviceName}
@@ -889,7 +902,7 @@ function MainApp() {
 
       {/* Mobile & Tablet Fixed Bottom Nav */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-[#1e293b]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 grid grid-cols-5 items-center"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-[#1e293b]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 grid grid-cols-5 items-center pb-[env(safe-area-inset-bottom,0px)]"
         aria-label="Navigasi bawah"
       >
         {navItems.map((item) => {
@@ -929,7 +942,7 @@ function MainApp() {
         open={orderModalOpen}
         initialService={orderService}
         user={user}
-        defaultName={user?.displayName || localName}
+        defaultName={user?.isAnonymous ? localName : user?.displayName || localName}
         defaultPhone={localPhone}
         onClose={() => setOrderModalOpen(false)}
         onSubmitOrder={handleSubmitOrder}
