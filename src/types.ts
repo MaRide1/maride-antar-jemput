@@ -17,6 +17,16 @@ export type ServiceId =
   | 'Jasa Belanja (Titip Beli)'
   | 'Servis Motor';
 
+export type ServiceIconName =
+  | 'bike'
+  | 'car'
+  | 'shopping'
+  | 'utensils'
+  | 'wrench'
+  | 'snowflake'
+  | 'cpu'
+  | 'plug';
+
 export interface ServiceItem {
   id: ServiceId;
   label: string;
@@ -24,7 +34,7 @@ export interface ServiceItem {
   priceStart: string;
   iconBg: string;
   darkIconBg: string;
-  iconName: 'bike' | 'car' | 'utensils' | 'shopping' | 'wrench';
+  iconName: ServiceIconName;
   category: 'ride' | 'delivery' | 'service';
 }
 
@@ -93,5 +103,21 @@ export interface DriverRecord {
   email: string;
   vehicle: 'Motor' | 'Mobil' | 'Motor & Mobil' | 'Teknisi';
   active: boolean;
+  createdAtMs: number;
+}
+
+export type DriverApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface DriverApplicationRecord {
+  uid: string;
+  name: string;
+  email: string;
+  birthDate: string;
+  phone: string;
+  vehicle: DriverRecord['vehicle'];
+  vehicleDetail: string;
+  simUrl?: string;
+  stnkUrl?: string;
+  status: DriverApplicationStatus;
   createdAtMs: number;
 }

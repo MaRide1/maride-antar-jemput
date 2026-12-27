@@ -38,6 +38,9 @@ interface AkunScreenProps {
   onSignOut: () => void;
 }
 
+const INPUT_CLASS =
+  'w-full min-h-[42px] px-3 rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#013880] dark:focus:border-[#EAA32A]';
+
 export function AkunScreen({
   user,
   isAdmin,
@@ -56,6 +59,7 @@ export function AkunScreen({
 }: AkunScreenProps) {
   const displayName = user?.displayName || localName || 'Pelanggan';
   const subtitle = user?.email || localPhone || 'Belum masuk akun';
+  const roleLabel = isAdmin ? 'ADMIN' : isDriver ? 'DRIVER' : user ? 'MEMBER' : 'GUEST';
 
   const [applyOpen, setApplyOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -81,7 +85,6 @@ export function AkunScreen({
 
     setSubmitting(true);
     try {
-      // 1. Simpan ke Firestore (koleksi driver_applications)
       await setDoc(doc(db, 'driver_applications', user.uid), {
         uid: user.uid,
         name: fullName.trim(),
@@ -100,7 +103,6 @@ export function AkunScreen({
       setSubmitting(false);
     }
 
-    // 2. Buka WhatsApp Admin dengan format pesan rapi
     const text = [
       '*PENDAFTARAN DRIVER MARIDE*',
       '',
@@ -121,243 +123,278 @@ export function AkunScreen({
   };
 
   return (
-    <div className="animate-fade-in pb-24 lg:pb-12">
-      <div className="bg-[#013880] text-white px-5 sm:px-7 py-5 lg:rounded-t-3xl lg:mx-6 lg:mt-6">
-        <h1 className="text-lg sm:text-xl font-extrabold">Akun</h1>
-        <p className="text-xs sm:text-sm text-blue-100/90 mt-1">
-          Pengaturan profil, tampilan, notifikasi, dan kemitraan driver.
-        </p>
-      </div>
-
-      <div className="px-4 sm:px-6 mt-5 max-w-2xl space-y-3">
-        {/* Profile Card */}
-        <div className="bg-white dark:bg-[#1e293b] rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-13 h-13 rounded-full bg-[#013880] text-white flex items-center justify-center shrink-0">
-              <UserIcon className="w-6 h-6" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                {displayName}
-              </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {subtitle}
-              </div>
-              {(isAdmin || isDriver) && (
-                <div className="text-[11px] font-bold text-[#013880] dark:text-[#EAA32A] mt-0.5">
-                  {isAdmin ? 'Admin · Driver aktif' : 'Driver terdaftar'}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {user ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Keluar
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              Masuk
-            </button>
-          )}
+    <div className="pb-24 lg:pb-12">
+      {/* Utility Top Bar */}
+      <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#090d16]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800/90 px-4 sm:px-6 h-14 flex items-center justify-between lg:static lg:bg-transparent lg:dark:bg-transparent lg:border-0 lg:px-6 lg:pt-6 lg:h-auto">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-base lg:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            Akun
+          </h1>
+          <span className="px-2 py-0.5 text-[10px] font-semibold tracking-wider rounded bg-[#013880]/10 text-[#013880] dark:bg-[#EAA32A]/15 dark:text-[#EAA32A]">
+            {roleLabel}
+          </span>
         </div>
+        <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          MaRide Malang
+        </span>
+      </header>
 
-        {/* Dark mode toggle */}
-        <button
-          type="button"
-          onClick={onToggleDark}
-          className="w-full flex items-center gap-3.5 p-4 bg-white dark:bg-[#1e293b] rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-left cursor-pointer"
-        >
-          <span className="w-10 h-10 rounded-xl bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] flex items-center justify-center shrink-0">
-            <Moon className="w-5 h-5" />
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold text-slate-900 dark:text-white">Mode Gelap</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Nyaman dipakai malam hari
-            </div>
-          </div>
-          <span
-            className={`w-12 h-7 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-              darkMode ? 'bg-[#EAA32A] justify-end' : 'bg-slate-300 dark:bg-slate-600 justify-start'
-            }`}
-            aria-hidden="true"
-          >
-            <span className="w-6 h-6 rounded-full bg-white shadow-sm" />
-          </span>
-        </button>
-
-        {/* Ulasan */}
-        <button
-          type="button"
-          onClick={() => onGoTab('ulasan')}
-          className="w-full flex items-center gap-3.5 p-4 bg-white dark:bg-[#1e293b] rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-left cursor-pointer"
-        >
-          <span className="w-10 h-10 rounded-xl bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] flex items-center justify-center shrink-0">
-            <Star className="w-5 h-5" />
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold text-slate-900 dark:text-white">Ulasan</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Baca &amp; tulis ulasan
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-        </button>
-
-        {/* Bantuan */}
-        <button
-          type="button"
-          onClick={() => onGoTab('chat')}
-          className="w-full flex items-center gap-3.5 p-4 bg-white dark:bg-[#1e293b] rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-left cursor-pointer"
-        >
-          <span className="w-10 h-10 rounded-xl bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] flex items-center justify-center shrink-0">
-            <MessageCircle className="w-5 h-5" />
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold text-slate-900 dark:text-white">Bantuan</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Chat admin lewat WhatsApp
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-        </button>
-
-        {/* Notifikasi */}
-        <button
-          type="button"
-          onClick={onEnableNotif}
-          className="w-full flex items-center gap-3.5 p-4 bg-white dark:bg-[#1e293b] rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-left cursor-pointer"
-        >
-          <span className="w-10 h-10 rounded-xl bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5" />
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
-              Notifikasi Pesanan
-            </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              {notifPermission === 'granted'
-                ? 'Aktif · Kabari saat driver menjemput'
-                : 'Kabari saat driver menjemput'}
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-        </button>
-
-        {/* Suara Notifikasi */}
-        <button
-          type="button"
-          onClick={onToggleSfx}
-          className="w-full flex items-center gap-3.5 p-4 bg-white dark:bg-[#1e293b] rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-left cursor-pointer"
-        >
-          <span className="w-10 h-10 rounded-xl bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] flex items-center justify-center shrink-0">
-            {sfxMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
-              Suara Notifikasi
-            </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              {sfxMuted ? 'Dimatikan' : 'Aktif'}
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-        </button>
-
-        {/* Mode Driver / Panel Admin (hanya tampil untuk Admin & Driver) */}
-        {(isAdmin || isDriver) && (
-          <button
-            type="button"
-            onClick={() => onGoTab('driver')}
-            className="w-full flex items-center gap-3.5 p-4 bg-white dark:bg-[#1e293b] rounded-2xl shadow-sm border border-[#013880]/20 dark:border-[#EAA32A]/30 text-left cursor-pointer"
-          >
-            <span className="w-10 h-10 rounded-xl bg-[#013880] text-white dark:bg-[#EAA32A] dark:text-[#0f172a] flex items-center justify-center shrink-0">
-              <Bike className="w-5 h-5" />
-            </span>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-white">
-                {isAdmin ? 'Panel Admin & Driver' : 'Papan Driver'}
+      <div className="px-4 sm:px-6 mt-4 max-w-2xl space-y-5">
+        {/* Identity & Session Strip */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
+          <div className="p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-[#013880] text-white flex items-center justify-center shrink-0">
+                <UserIcon className="w-5 h-5" />
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                {isAdmin
-                  ? 'Kelola orderan, komisi 15%, & daftar driver'
-                  : 'Lihat & proses orderan masuk'}
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {displayName}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                  {subtitle}
+                </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
-        )}
 
-        {/* Daftar sebagai Driver (hanya tampil untuk konsumen biasa) */}
-        {!isAdmin && !isDriver && (
-          <button
-            type="button"
-            onClick={handleOpenApply}
-            className="w-full flex items-center gap-3.5 p-4 bg-white dark:bg-[#1e293b] rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 text-left cursor-pointer"
-          >
-            <span className="w-10 h-10 rounded-xl bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] flex items-center justify-center shrink-0">
-              <UserPlus className="w-5 h-5" />
-            </span>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-white">
-                Daftar sebagai Driver
+            {user ? (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Keluar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-lg bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Masuk
+              </button>
+            )}
+          </div>
+
+          {user && (
+            <div className="grid grid-cols-2 border-t border-slate-100 dark:border-slate-800/80 divide-x divide-slate-100 dark:divide-slate-800/80 bg-slate-50/70 dark:bg-[#0b101b] text-[11px]">
+              <div className="px-4 py-2 min-w-0">
+                <div className="text-slate-400 dark:text-slate-500">Notifikasi</div>
+                <div className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                  {notifPermission === 'granted' ? 'Aktif' : 'Belum aktif'}
+                </div>
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                {user
-                  ? 'Simpan data & kirim UID otomatis ke WhatsApp admin'
-                  : 'Masuk dengan Google terlebih dahulu untuk mendaftar'}
+              <div className="px-4 py-2 min-w-0">
+                <div className="text-slate-400 dark:text-slate-500">UID</div>
+                <div className="font-mono text-slate-700 dark:text-slate-300 truncate">
+                  {user.uid}
+                </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
-        )}
+          )}
+        </section>
 
-        <p className="text-center text-[11px] text-slate-400 dark:text-slate-500 pt-2">
+        {/* Grouped Inset List: Preferensi */}
+        <section className="space-y-1.5">
+          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Preferensi
+          </h2>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+            <button
+              type="button"
+              onClick={onToggleDark}
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+            >
+              <Moon className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  Mode Gelap
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {darkMode ? 'Aktif' : 'Nonaktif'}
+                </div>
+              </div>
+              <span
+                className={`w-10 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                  darkMode
+                    ? 'bg-[#013880] dark:bg-[#EAA32A] justify-end'
+                    : 'bg-slate-300 dark:bg-slate-700 justify-start'
+                }`}
+                aria-hidden="true"
+              >
+                <span className="w-4 h-4 rounded-full bg-white" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onEnableNotif}
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+            >
+              <Bell className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  Notifikasi Pesanan
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {notifPermission === 'granted'
+                    ? 'Kabari saat driver menjemput'
+                    : 'Ketuk untuk mengizinkan'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleSfx}
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+            >
+              {sfxMuted ? (
+                <VolumeX className="w-4 h-4 text-slate-400 shrink-0" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  Suara Notifikasi
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  {sfxMuted ? 'Dimatikan' : 'Aktif'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+          </div>
+        </section>
+
+        {/* Grouped Inset List: Dukungan */}
+        <section className="space-y-1.5">
+          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Dukungan
+          </h2>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => onGoTab('ulasan')}
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+            >
+              <Star className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  Ulasan
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Lihat &amp; tulis penilaian layanan
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onGoTab('chat')}
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  Bantuan
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Hubungi admin via WhatsApp
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+          </div>
+        </section>
+
+        {/* Grouped Inset List: Kemitraan */}
+        <section className="space-y-1.5">
+          <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Kemitraan
+          </h2>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
+            {(isAdmin || isDriver) ? (
+              <button
+                type="button"
+                onClick={() => onGoTab('driver')}
+                className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <Bike className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {isAdmin ? 'Panel Admin & Driver' : 'Papan Driver'}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {isAdmin
+                      ? 'Kelola order, komisi 15%, & daftar driver'
+                      : 'Lihat & proses orderan masuk'}
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleOpenApply}
+                className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Daftar sebagai Driver
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {user
+                      ? 'Simpan ke Firestore & kirim UID ke WA admin'
+                      : 'Masuk Google dulu untuk mendaftar'}
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+            )}
+          </div>
+        </section>
+
+        <footer className="pt-1 text-center text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
           © 2026 PT MaRide ANTAR JEMPUT
-        </p>
+        </footer>
       </div>
 
-      {/* Modal Form Pendaftaran Driver */}
+      {/* Bottom-Sheet (Mobile) / Modal (Desktop): Pendaftaran Driver */}
       {applyOpen && user && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md bg-white dark:bg-[#1e293b] rounded-3xl p-6 shadow-2xl animate-fade-in max-h-[90dvh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="w-full sm:max-w-md bg-white dark:bg-[#111827] rounded-t-2xl sm:rounded-2xl p-5 border-t sm:border border-slate-200 dark:border-slate-800 max-h-[90dvh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h2 className="text-lg font-extrabold text-[#013880] dark:text-[#EAA32A]">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   Daftar sebagai Driver
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Data tersimpan ke sistem &amp; terkirim ke WA Admin.
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Tersimpan di Firestore &amp; diteruskan ke WA Admin.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setApplyOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 cursor-pointer"
+                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 cursor-pointer"
                 aria-label="Tutup"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitApplication} className="space-y-3">
+            <form onSubmit={handleSubmitApplication} className="space-y-3 mt-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Nama Lengkap
                 </label>
                 <input
@@ -366,45 +403,46 @@ export function AkunScreen({
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Sesuai KTP / SIM"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Tanggal Lahir
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    Tanggal Lahir
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className={`${INPUT_CLASS} tabular-nums`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    No. WhatsApp
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="08xxxxxxxxxx"
+                    className={`${INPUT_CLASS} tabular-nums`}
+                  />
+                </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  No. WhatsApp Aktif
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="08xxxxxxxxxx"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Jenis Kendaraan / Keahlian
                 </label>
                 <select
                   value={vehicle}
                   onChange={(e) => setVehicle(e.target.value as DriverRecord['vehicle'])}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                  className={INPUT_CLASS}
                 >
                   <option value="Motor">Motor</option>
                   <option value="Mobil">Mobil</option>
@@ -414,7 +452,7 @@ export function AkunScreen({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Merk &amp; Plat Nomor Kendaraan
                 </label>
                 <input
@@ -423,28 +461,22 @@ export function AkunScreen({
                   value={vehicleDetail}
                   onChange={(e) => setVehicleDetail(e.target.value)}
                   placeholder="Contoh: Honda Beat - N 1234 AB"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <div className="rounded-xl bg-[#f2f5fa] dark:bg-[#0f172a] p-3 text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
-                <div>
-                  <strong className="text-slate-700 dark:text-slate-200">Email:</strong>{' '}
-                  {user.email}
-                </div>
-                <div className="font-mono break-all">
-                  <strong className="font-sans text-slate-700 dark:text-slate-200">UID:</strong>{' '}
-                  {user.uid}
-                </div>
+              <div className="rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex flex-col gap-0.5">
+                <span className="truncate">Email: {user.email}</span>
+                <span className="font-mono truncate">UID: {user.uid}</span>
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[46px] rounded-xl bg-[#25D366] hover:bg-[#1fb959] disabled:opacity-60 text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[44px] rounded-lg bg-[#013880] hover:bg-[#00285c] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                {submitting ? 'Menyimpan...' : 'Kirim & Simpan Pendaftaran'}
+                {submitting ? 'Menyimpan...' : 'Simpan & Kirim ke WA Admin'}
               </button>
             </form>
           </div>
