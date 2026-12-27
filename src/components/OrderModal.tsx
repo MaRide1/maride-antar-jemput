@@ -98,7 +98,7 @@ export function OrderModal({
       setJemputSuggs([]);
       setTujuanSuggs([]);
     }
-  }, [open, initialService, defaultName, defaultPhone]);
+  }, [open, initialService, defaultName, defaultPhone, nama, telp]);
 
   useEffect(() => {
     if (!open) return;
@@ -260,7 +260,7 @@ export function OrderModal({
     onToast('Titik lokasi tersimpan');
   };
 
-  const handleSubmit = async (syncWithCloud: boolean) => {
+  const handleSubmit = async (saveToCloud: boolean, requireGoogle = false) => {
     const cleanName = nama.trim().slice(0, 80);
     const cleanPhone = telp.trim().slice(0, 24);
     const cleanAlamat = alamat.trim().slice(0, 300);
@@ -297,17 +297,17 @@ export function OrderModal({
     const estimatedPrice = priceRaw > 0 ? formatRupiah(priceRaw) : 'Menyesuaikan Admin';
 
     let activeUser = user;
-    if (syncWithCloud && !activeUser) {
+    if (requireGoogle && !activeUser) {
       activeUser = await onSignInGoogle();
       if (!activeUser) {
-        onToast('Login dibatalkan. Kamu tetap bisa kirim pesanan lewat WhatsApp.');
+        onToast('Login dibatalkan. Kamu masih bisa pesan sebagai tamu.');
         return;
       }
     }
 
     const orderPayload: Omit<OrderRecord, 'createdAtMs' | 'source'> = {
       orderId,
-      ownerUid: activeUser?.uid || 'local',
+      ownerUid: activeUser?.uid || '',
       customerName: cleanName,
       phone: cleanPhone,
       sosmed: tiktok.trim().slice(0, 60),
@@ -333,7 +333,7 @@ export function OrderModal({
 
     setIsSubmitting(true);
     try {
-      await onSubmitOrder(orderPayload, waText, Boolean(syncWithCloud && activeUser));
+      await onSubmitOrder(orderPayload, waText, saveToCloud);
     } finally {
       setIsSubmitting(false);
     }
@@ -798,7 +798,7 @@ export function OrderModal({
             <button
               type="button"
               disabled={isSubmitting}
-              onClick={() => handleSubmit(true)}
+              onClick={() => handleSubmit(true, false)}
               className="w-full min-h-[46px] rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-sm font-extrabold transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -809,7 +809,7 @@ export function OrderModal({
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={() => handleSubmit(true)}
+                onClick={() => handleSubmit(true, true)}
                 className="min-h-[44px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
               >
                 Masuk Google &amp; Pesan
@@ -817,10 +817,10 @@ export function OrderModal({
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={() => handleSubmit(false)}
+                onClick={() => handleSubmit(true, false)}
                 className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
               >
-                Lanjut WhatsApp saja
+                Pesan Tamu &amp; WhatsApp
               </button>
             </div>
           )}
