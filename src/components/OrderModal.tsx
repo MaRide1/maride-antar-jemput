@@ -18,6 +18,7 @@ import {
   isOnSiteService,
   isRideService,
   isShoppingService,
+  isTripService,
   SHOP_CHIPS,
 } from '../lib/constants';
 import {
@@ -29,9 +30,15 @@ import {
 import type { Coords, GeoSuggestion, OrderRecord, ServiceId } from '../types';
 import { MapPicker } from './MapPicker';
 
+export interface OrderPrefill {
+  destination?: string;
+  notes?: string;
+}
+
 interface OrderModalProps {
   open: boolean;
   initialService: ServiceId;
+  initialPrefill?: OrderPrefill | null;
   user: User | null;
   defaultName: string;
   defaultPhone: string;
@@ -48,6 +55,7 @@ interface OrderModalProps {
 export function OrderModal({
   open,
   initialService,
+  initialPrefill,
   user,
   defaultName,
   defaultPhone,
@@ -68,7 +76,7 @@ export function OrderModal({
   const [tanggal, setTanggal] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Extra fields for on-site service (Servis Motor)
+  // Extra fields for on-site service (Servis Motor & Service HP)
   const [kendalaMotor, setKendalaMotor] = useState('');
   const [sejakKapan, setSejakKapan] = useState('');
 
@@ -88,17 +96,25 @@ export function OrderModal({
 
   const jemputTimerRef = useRef<number | null>(null);
   const tujuanTimerRef = useRef<number | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setServiceName(initialService);
       if (defaultName && !nama) setNama(defaultName);
       if (defaultPhone && !telp) setTelp(defaultPhone);
+      if (initialPrefill?.destination) {
+        setTujuan(initialPrefill.destination);
+      }
+      if (initialPrefill?.notes) {
+        setNotes(initialPrefill.notes);
+      }
       setActiveMapMode(null);
       setJemputSuggs([]);
       setTujuanSuggs([]);
     }
-  }, [open, initialService, defaultName, defaultPhone, nama, telp]);
+    wasOpenRef.current = open;
+  }, [open, initialService, initialPrefill, defaultName, defaultPhone, nama, telp]);
 
   useEffect(() => {
     if (!open) return;
@@ -113,10 +129,14 @@ export function OrderModal({
 
   const isRide = isRideService(serviceName);
   const isShop = isShoppingService(serviceName);
+  const isTrip = isTripService(serviceName);
   const isOnSite = isOnSiteService(serviceName);
+  const hidesDestination = isOnSite || isTrip;
   const parsedJarak = Math.max(0, parseFloat(jarak) || 0);
   const priceRaw = calculatePrice(serviceName, parsedJarak);
-  const estLabel = isOnSite
+  const estLabel = isTrip
+    ? 'Sesuai Paket Trip'
+    : isOnSite
     ? 'Menyesuaikan Admin'
     : parsedJarak > 0
     ? formatRupiah(priceRaw)
@@ -264,19 +284,23 @@ export function OrderModal({
     const cleanName = nama.trim().slice(0, 80);
     const cleanPhone = telp.trim().slice(0, 24);
     const cleanAlamat = alamat.trim().slice(0, 300);
-    const cleanTujuan = isOnSite ? '-' : tujuan.trim().slice(0, 300);
+    const cleanTujuan = isTrip
+      ? (initialPrefill?.destination || tujuan || 'Open Trip').trim().slice(0, 300)
+      : isOnSite
+      ? '-'
+      : tujuan.trim().slice(0, 300);
 
     if (!cleanName || cleanPhone.length < 8 || !cleanAlamat) {
       onToast('Lengkapi nama, nomor WhatsApp yang valid, dan lokasi jemput ya.');
       return;
     }
-    if (!isOnSite && !cleanTujuan) {
+    if (!hidesDestination && !cleanTujuan) {
       onToast('Isi tujuan pengantaran terlebih dahulu ya.');
       return;
     }
 
     let finalNotes = notes.trim();
-    if (serviceName.includes('Servis Motor')) {
+    if (isOnSite) {
       finalNotes = `KENDALA: ${kendalaMotor.trim() || '-'}\nSEJAK: ${sejakKapan.trim() || '-'}\nCatatan: ${finalNotes || '-'}`;
     }
     finalNotes = finalNotes.slice(0, 1000);
@@ -294,7 +318,12 @@ export function OrderModal({
     const orderId = generateOrderId();
     const adminFee = priceRaw > 0 ? Math.round(priceRaw * 0.15) : 0;
     const driverPayout = priceRaw > 0 ? Math.round(priceRaw * 0.85) : 0;
-    const estimatedPrice = priceRaw > 0 ? formatRupiah(priceRaw) : 'Menyesuaikan Admin';
+    const estimatedPrice =
+      priceRaw > 0
+        ? formatRupiah(priceRaw)
+        : isTrip
+        ? 'Sesuai Paket Trip'
+        : 'Menyesuaikan Admin';
 
     let activeUser = user;
     if (requireGoogle && !activeUser) {
@@ -352,7 +381,10 @@ export function OrderModal({
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
-          <h2 id="order-modal-title" className="text-base sm:text-lg font-extrabold text-[#013880] dark:text-[#EAA32A] truncate">
+          <h2
+            id="order-modal-title"
+            className="text-base sm:text-lg font-extrabold text-[#013880] dark:text-[#EAA32A] truncate"
+          >
             {serviceName}
           </h2>
           <button
@@ -428,8 +460,16 @@ export function OrderModal({
                 ? 'Rute perjalanan'
                 : isShop
                 ? 'Pesanan & lokasi'
+                : isTrip
+                ? 'Meeting point trip'
                 : 'Lokasi & detail'}
             </div>
+
+            {isTrip && initialPrefill?.destination && (
+              <div className="rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-800/60 px-3.5 py-2.5 text-xs text-orange-900 dark:text-orange-200">
+                <span className="font-bold">Paket Trip:</span> {initialPrefill.destination}
+              </div>
+            )}
 
             {/* Vehicle toggle for rides */}
             {isRide && (
@@ -518,6 +558,8 @@ export function OrderModal({
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                 {isShop
                   ? 'Beli di mana? (resto / toko / mall)'
+                  : isTrip
+                  ? 'Lokasi penjemputan / meeting point'
                   : isOnSite
                   ? 'Lokasi (kosan / rumah)'
                   : 'Titik Jemput'}
@@ -530,6 +572,8 @@ export function OrderModal({
                 placeholder={
                   isShop
                     ? 'Ketik resto / toko, misal: Gacoan Suhat'
+                    : isTrip
+                    ? 'Ketik titik kumpul, misal: Gerbang UB / Stasiun'
                     : isOnSite
                     ? 'Ketik alamat, misal: Jl. Soekarno-Hatta / Dinoyo'
                     : 'Ketik nama tempat, misal: Gerbang UB'
@@ -587,17 +631,21 @@ export function OrderModal({
             </div>
 
             {/* Dynamic On-Site Service Fields */}
-            {serviceName.includes('Servis Motor') && (
+            {isOnSite && (
               <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl p-3 space-y-2.5">
                 <div>
                   <label className="block text-xs font-bold text-amber-900 dark:text-amber-200 mb-1">
-                    Kendala Motor
+                    {serviceName === 'Service HP' ? 'Keluhan / Kerusakan HP' : 'Kendala Motor'}
                   </label>
                   <input
                     type="text"
                     value={kendalaMotor}
                     onChange={(e) => setKendalaMotor(e.target.value)}
-                    placeholder="Misal: Brebet, mati total, rem blong, ganti oli"
+                    placeholder={
+                      serviceName === 'Service HP'
+                        ? 'Misal: LCD retak, baterai drop, mati total'
+                        : 'Misal: Brebet, mati total, rem blong, ganti oli'
+                    }
                     className="w-full min-h-[42px] px-3 rounded-lg bg-white dark:bg-[#1e293b] border border-amber-200 dark:border-amber-800 text-sm text-slate-900 dark:text-slate-100"
                   />
                 </div>
@@ -631,7 +679,7 @@ export function OrderModal({
             )}
 
             {/* Destination */}
-            {!isOnSite && (
+            {!hidesDestination && (
               <div className="relative">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   {isShop ? 'Diantar ke mana? (kosan / rumah)' : 'Tujuan'}
@@ -697,7 +745,7 @@ export function OrderModal({
             )}
 
             {/* Distance field */}
-            {!isOnSite && (
+            {!hidesDestination && (
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   Jarak perjalanan (km)
@@ -765,7 +813,7 @@ export function OrderModal({
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                {isShop ? 'Pesanan kamu (menu / barang)' : 'Catatan untuk driver'}
+                {isShop ? 'Pesanan kamu (menu / barang)' : 'Catatan untuk partner / driver'}
               </label>
               <textarea
                 rows={2}
@@ -774,6 +822,8 @@ export function OrderModal({
                 placeholder={
                   isShop
                     ? 'Misal: es teh 2, ayam geprek level 3'
+                    : isTrip
+                    ? 'Jumlah peserta & catatan tambahan'
                     : 'Misal: tolong bawa 2 helm'
                 }
                 maxLength={600}

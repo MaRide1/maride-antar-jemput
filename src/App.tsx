@@ -34,7 +34,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeScreen } from './components/HomeScreen';
 import { OpenTripScreen } from './components/OpenTripScreen';
 import { OrderChatModal } from './components/OrderChatModal';
-import { OrderModal } from './components/OrderModal';
+import { OrderModal, type OrderPrefill } from './components/OrderModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SuccessModal } from './components/SuccessModal';
 import { TarifScreen } from './components/TarifScreen';
@@ -188,6 +188,7 @@ function MainApp() {
   // Order Modal
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [orderService, setOrderService] = useState<ServiceId>('Ojek Motor');
+  const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
 
   // Success Modal
   const [successInfo, setSuccessInfo] = useState<{
@@ -605,6 +606,7 @@ function MainApp() {
       goTab('open-trip');
       return;
     }
+    setOrderPrefill(null);
     setOrderService(svc);
     setOrderModalOpen(true);
   };
@@ -614,6 +616,7 @@ function MainApp() {
     prefill: { destination: string; notes: string }
   ) => {
     setOrderService(svc);
+    setOrderPrefill(prefill);
     setOrderModalOpen(true);
     showToast(`Trip dipilih: ${prefill.destination}`);
   };
@@ -625,6 +628,7 @@ function MainApp() {
     priceRaw: number;
     quota: number;
     description: string;
+    imageUrl?: string;
     partnerName: string;
   }): Promise<boolean> => {
     if (!user || (!isAdmin && !isDriver)) {
@@ -643,6 +647,36 @@ function MainApp() {
       return true;
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'open_trips');
+      return false;
+    }
+  };
+
+  const handleUpdateTrip = async (
+    tripId: string,
+    trip: {
+      title: string;
+      destination: string;
+      departureDate: string;
+      priceRaw: number;
+      quota: number;
+      description: string;
+      imageUrl?: string;
+      partnerName: string;
+    }
+  ): Promise<boolean> => {
+    if (!user || (!isAdmin && !isDriver)) {
+      showToast('Hanya partner aktif yang bisa mengedit menu trip.');
+      return false;
+    }
+    try {
+      await updateDoc(doc(db, 'open_trips', tripId), {
+        ...trip,
+        updatedAt: serverTimestamp(),
+      });
+      showToast(`Menu trip "${trip.title}" berhasil diperbarui`);
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `open_trips/${tripId}`);
       return false;
     }
   };
@@ -738,6 +772,7 @@ function MainApp() {
     }
 
     setOrderModalOpen(false);
+    setOrderPrefill(null);
     setSuccessInfo({
       open: true,
       orderId: order.orderId,
@@ -1127,6 +1162,7 @@ function MainApp() {
               onBack={() => goTab('home')}
               onSelectTripOrder={handleSelectTripOrder}
               onCreateTrip={handleCreateTrip}
+              onUpdateTrip={handleUpdateTrip}
               onToggleTripActive={handleToggleTripActive}
               onDeleteTrip={handleDeleteTrip}
             />
@@ -1253,10 +1289,14 @@ function MainApp() {
       <OrderModal
         open={orderModalOpen}
         initialService={orderService}
+        initialPrefill={orderPrefill}
         user={user}
         defaultName={user?.isAnonymous ? localName : user?.displayName || localName}
         defaultPhone={localPhone}
-        onClose={() => setOrderModalOpen(false)}
+        onClose={() => {
+          setOrderModalOpen(false);
+          setOrderPrefill(null);
+        }}
         onSubmitOrder={handleSubmitOrder}
         onSignInGoogle={handleSignInGoogle}
         onToast={showToast}
