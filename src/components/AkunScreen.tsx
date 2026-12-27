@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
@@ -43,7 +44,7 @@ interface AkunScreenProps {
 }
 
 const INPUT_CLASS =
-  'w-full min-h-[44px] px-3 rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#013880] dark:focus:border-[#EAA32A]';
+  'w-full max-w-full min-w-0 min-h-[44px] px-3 rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 text-base sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#013880] dark:focus:border-[#EAA32A]';
 
 const SKILL_OPTIONS: { id: PartnerSkill; label: string; desc: string }[] = [
   {
@@ -125,10 +126,17 @@ function PartnerApplySheet({
   onSubmit,
   onClose,
 }: PartnerApplySheetProps) {
-  const [viewport, setViewport] = useState<{ top: number; height: number }>(() => {
+  const [viewport, setViewport] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  }>(() => {
     const vv = window.visualViewport;
     return {
       top: vv ? vv.offsetTop : 0,
+      left: vv ? vv.offsetLeft : 0,
+      width: vv ? vv.width : window.innerWidth,
       height: vv ? vv.height : window.innerHeight,
     };
   });
@@ -136,26 +144,33 @@ function PartnerApplySheet({
   useEffect(() => {
     const html = document.documentElement;
     const body = document.body;
-    const prevHtmlOverflow = html.style.overflow;
-    const prevBodyOverflow = body.style.overflow;
-    const prevBodyPosition = body.style.position;
-    const prevBodyWidth = body.style.width;
-    const prevBodyTop = body.style.top;
-    const scrollY = window.scrollY;
+    const prevHtmlOverflowX = html.style.overflowX;
+    const prevBodyOverflowX = body.style.overflowX;
+    const prevBodyOverflowY = body.style.overflowY;
+    const prevBodyTouchAction = body.style.touchAction;
 
-    html.style.overflow = 'hidden';
-    body.style.overflow = 'hidden';
-    body.style.position = 'fixed';
-    body.style.width = '100%';
-    body.style.top = `-${scrollY}px`;
+    html.style.overflowX = 'clip';
+    body.style.overflowX = 'clip';
+    body.style.overflowY = 'hidden';
+    body.style.touchAction = 'none';
 
     const vv = window.visualViewport;
     const updateViewport = () => {
       if (!vv) {
-        setViewport({ top: 0, height: window.innerHeight });
+        setViewport({
+          top: 0,
+          left: 0,
+          width: window.innerWidth,
+          height: window.innerHeight,
+        });
         return;
       }
-      setViewport({ top: vv.offsetTop, height: vv.height });
+      setViewport({
+        top: vv.offsetTop,
+        left: vv.offsetLeft,
+        width: vv.width,
+        height: vv.height,
+      });
     };
 
     updateViewport();
@@ -165,25 +180,32 @@ function PartnerApplySheet({
     return () => {
       vv?.removeEventListener('resize', updateViewport);
       vv?.removeEventListener('scroll', updateViewport);
-      html.style.overflow = prevHtmlOverflow;
-      body.style.overflow = prevBodyOverflow;
-      body.style.position = prevBodyPosition;
-      body.style.width = prevBodyWidth;
-      body.style.top = prevBodyTop;
-      window.scrollTo(0, scrollY);
+      html.style.overflowX = prevHtmlOverflowX;
+      body.style.overflowX = prevBodyOverflowX;
+      body.style.overflowY = prevBodyOverflowY;
+      body.style.touchAction = prevBodyTouchAction;
     };
   }, []);
 
-  return (
+  const sheetNode = (
     <div
-      className="fixed left-0 right-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-4"
-      style={{ top: `${viewport.top}px`, height: `${viewport.height}px` }}
+      className="fixed z-[90] flex items-end sm:items-center justify-center bg-black/60 sm:p-4 overflow-hidden select-none"
+      style={{
+        top: `${viewport.top}px`,
+        left: `${viewport.left}px`,
+        width: `${viewport.width}px`,
+        height: `${viewport.height}px`,
+        touchAction: 'none',
+      }}
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full sm:max-w-md h-full sm:h-auto sm:max-h-[88vh] bg-white dark:bg-[#111827] sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+      <div
+        className="w-full max-w-full sm:max-w-md h-full sm:h-auto sm:max-h-[88vh] bg-white dark:bg-[#111827] sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden select-text"
+        style={{ touchAction: 'pan-y' }}
+      >
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
               Daftar sebagai Partner
             </h2>
@@ -201,12 +223,16 @@ function PartnerApplySheet({
           </button>
         </div>
 
-        <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0">
+        <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0 min-w-0">
           <div
-            className="flex-1 overflow-y-auto px-5 py-4 space-y-3"
-            style={{ overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }}
+            className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-3 min-w-0"
+            style={{
+              overscrollBehavior: 'contain',
+              WebkitOverflowScrolling: 'touch',
+              touchAction: 'pan-y',
+            }}
           >
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Nama Lengkap
               </label>
@@ -220,8 +246,8 @@ function PartnerApplySheet({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+              <div className="min-w-0">
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Tanggal Lahir
                 </label>
@@ -233,7 +259,7 @@ function PartnerApplySheet({
                   className={`${INPUT_CLASS} tabular-nums`}
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   No. WhatsApp
                 </label>
@@ -248,7 +274,7 @@ function PartnerApplySheet({
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                 Pilih Peran / Keahlian (boleh lebih dari 1)
               </label>
@@ -268,7 +294,7 @@ function PartnerApplySheet({
                         type="checkbox"
                         checked={checked}
                         onChange={() => onToggleSkill(opt.id)}
-                        className="mt-0.5 accent-[#013880] dark:accent-[#EAA32A]"
+                        className="mt-0.5 accent-[#013880] dark:accent-[#EAA32A] shrink-0"
                       />
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
@@ -289,7 +315,7 @@ function PartnerApplySheet({
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Merek Kendaraan
               </label>
@@ -302,7 +328,7 @@ function PartnerApplySheet({
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Plat Nomor
               </label>
@@ -315,7 +341,7 @@ function PartnerApplySheet({
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Data Keahlian
               </label>
@@ -328,7 +354,7 @@ function PartnerApplySheet({
               />
             </div>
 
-            <div className="rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex flex-col gap-0.5">
+            <div className="rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex flex-col gap-0.5 min-w-0">
               <span className="truncate">Email: {user.email}</span>
               <span className="font-mono truncate">UID: {user.uid}</span>
             </div>
@@ -348,6 +374,8 @@ function PartnerApplySheet({
       </div>
     </div>
   );
+
+  return createPortal(sheetNode, document.body);
 }
 
 export function AkunScreen({
@@ -482,8 +510,7 @@ export function AkunScreen({
   };
 
   return (
-    <div className="pb-24 lg:pb-12">
-      {/* Utility Top Bar */}
+    <div className="pb-24 lg:pb-12 overflow-x-clip">
       <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#090d16]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800/90 px-4 sm:px-6 h-14 flex items-center justify-between lg:static lg:bg-transparent lg:dark:bg-transparent lg:border-0 lg:px-6 lg:pt-6 lg:h-auto">
         <div className="flex items-center gap-2.5">
           <h1 className="text-base lg:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -499,7 +526,6 @@ export function AkunScreen({
       </header>
 
       <div className="px-4 sm:px-6 mt-4 max-w-2xl space-y-5">
-        {/* Identity & Session Strip */}
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
           <div className="p-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -555,13 +581,11 @@ export function AkunScreen({
           )}
         </section>
 
-        {/* Grouped Inset List: Preferensi */}
         <section className="space-y-1.5">
           <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Preferensi
           </h2>
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
-            {/* Pasang Aplikasi (PWA) */}
             <div className="px-4 py-3.5 space-y-2.5">
               <div className="flex items-center gap-3">
                 <Download className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
@@ -683,7 +707,6 @@ export function AkunScreen({
           </div>
         </section>
 
-        {/* Grouped Inset List: Dukungan */}
         <section className="space-y-1.5">
           <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Dukungan
@@ -725,7 +748,6 @@ export function AkunScreen({
           </div>
         </section>
 
-        {/* Grouped Inset List: Kemitraan */}
         <section className="space-y-1.5">
           <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Kemitraan
