@@ -82,6 +82,274 @@ function deriveVehicleFromSkills(skills: PartnerSkill[]): DriverRecord['vehicle'
   return 'Teknisi';
 }
 
+interface PartnerApplySheetProps {
+  user: User;
+  fullName: string;
+  birthDate: string;
+  phone: string;
+  skills: PartnerSkill[];
+  vehicleBrand: string;
+  plateNumber: string;
+  skillDetail: string;
+  skillError: string;
+  submitting: boolean;
+  onChangeFullName: (v: string) => void;
+  onChangeBirthDate: (v: string) => void;
+  onChangePhone: (v: string) => void;
+  onToggleSkill: (id: PartnerSkill) => void;
+  onChangeVehicleBrand: (v: string) => void;
+  onChangePlateNumber: (v: string) => void;
+  onChangeSkillDetail: (v: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onClose: () => void;
+}
+
+function PartnerApplySheet({
+  user,
+  fullName,
+  birthDate,
+  phone,
+  skills,
+  vehicleBrand,
+  plateNumber,
+  skillDetail,
+  skillError,
+  submitting,
+  onChangeFullName,
+  onChangeBirthDate,
+  onChangePhone,
+  onToggleSkill,
+  onChangeVehicleBrand,
+  onChangePlateNumber,
+  onChangeSkillDetail,
+  onSubmit,
+  onClose,
+}: PartnerApplySheetProps) {
+  const [viewport, setViewport] = useState<{ top: number; height: number }>(() => {
+    const vv = window.visualViewport;
+    return {
+      top: vv ? vv.offsetTop : 0,
+      height: vv ? vv.height : window.innerHeight,
+    };
+  });
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyPosition = body.style.position;
+    const prevBodyWidth = body.style.width;
+    const prevBodyTop = body.style.top;
+    const scrollY = window.scrollY;
+
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.width = '100%';
+    body.style.top = `-${scrollY}px`;
+
+    const vv = window.visualViewport;
+    const updateViewport = () => {
+      if (!vv) {
+        setViewport({ top: 0, height: window.innerHeight });
+        return;
+      }
+      setViewport({ top: vv.offsetTop, height: vv.height });
+    };
+
+    updateViewport();
+    vv?.addEventListener('resize', updateViewport);
+    vv?.addEventListener('scroll', updateViewport);
+
+    return () => {
+      vv?.removeEventListener('resize', updateViewport);
+      vv?.removeEventListener('scroll', updateViewport);
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.position = prevBodyPosition;
+      body.style.width = prevBodyWidth;
+      body.style.top = prevBodyTop;
+      window.scrollTo(0, scrollY);
+    };
+  }, []);
+
+  return (
+    <div
+      className="fixed left-0 right-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-4"
+      style={{ top: `${viewport.top}px`, height: `${viewport.height}px` }}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="w-full sm:max-w-md h-full sm:h-auto sm:max-h-[88vh] bg-white dark:bg-[#111827] sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Daftar sebagai Partner
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Pilih keahlian agar orderan yang masuk sesuai bidangmu.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+            aria-label="Tutup"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0">
+          <div
+            className="flex-1 overflow-y-auto px-5 py-4 space-y-3"
+            style={{ overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }}
+          >
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Nama Lengkap
+              </label>
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => onChangeFullName(e.target.value)}
+                placeholder="Sesuai KTP / SIM"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Tanggal Lahir
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={birthDate}
+                  onChange={(e) => onChangeBirthDate(e.target.value)}
+                  className={`${INPUT_CLASS} tabular-nums`}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  No. WhatsApp
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => onChangePhone(e.target.value)}
+                  placeholder="08xxxxxxxxxx"
+                  className={`${INPUT_CLASS} tabular-nums`}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                Pilih Peran / Keahlian (boleh lebih dari 1)
+              </label>
+              <div className="space-y-1.5">
+                {SKILL_OPTIONS.map((opt) => {
+                  const checked = skills.includes(opt.id);
+                  return (
+                    <label
+                      key={opt.id}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[#013880]/5 border-[#013880]/40 dark:bg-[#EAA32A]/10 dark:border-[#EAA32A]/50'
+                          : 'bg-slate-50 border-slate-200 dark:bg-[#090d16] dark:border-slate-800'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => onToggleSkill(opt.id)}
+                        className="mt-0.5 accent-[#013880] dark:accent-[#EAA32A]"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {opt.label}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {opt.desc}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+              {skillError && (
+                <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">
+                  {skillError}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Merek Kendaraan
+              </label>
+              <input
+                type="text"
+                value={vehicleBrand}
+                onChange={(e) => onChangeVehicleBrand(e.target.value)}
+                placeholder="Contoh: Honda Vario 160 / Toyota Avanza"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Plat Nomor
+              </label>
+              <input
+                type="text"
+                value={plateNumber}
+                onChange={(e) => onChangePlateNumber(e.target.value.toUpperCase())}
+                placeholder="Contoh: N 1234 AB"
+                className={`${INPUT_CLASS} uppercase tabular-nums`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Data Keahlian
+              </label>
+              <input
+                type="text"
+                value={skillDetail}
+                onChange={(e) => onChangeSkillDetail(e.target.value)}
+                placeholder="Contoh: Servis LCD HP / Mekanik motor / Guide Bromo"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex flex-col gap-0.5">
+              <span className="truncate">Email: {user.email}</span>
+              <span className="font-mono truncate">UID: {user.uid}</span>
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#111827] shrink-0">
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full min-h-[44px] rounded-lg bg-[#013880] hover:bg-[#00285c] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Send className="w-4 h-4" />
+              {submitting ? 'Menyimpan...' : 'Simpan & Kirim ke WA Admin'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export function AkunScreen({
   user,
   isAdmin,
@@ -116,16 +384,6 @@ export function AkunScreen({
   const [plateNumber, setPlateNumber] = useState('');
   const [skillDetail, setSkillDetail] = useState('');
   const [skillError, setSkillError] = useState('');
-
-  // Kunci scroll halaman belakang saat modal daftar partner terbuka
-  useEffect(() => {
-    if (!applyOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [applyOpen]);
 
   const handleInstallClick = async () => {
     const result = await promptInstall();
@@ -520,179 +778,28 @@ export function AkunScreen({
         </footer>
       </div>
 
-      {/* Bottom-Sheet (Mobile) / Modal (Desktop): Pendaftaran Partner */}
       {applyOpen && user && (
-        <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-4 overflow-hidden"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full sm:max-w-md bg-white dark:bg-[#111827] rounded-t-2xl sm:rounded-2xl border-t sm:border border-slate-200 dark:border-slate-800 max-h-[88dvh] flex flex-col overflow-hidden">
-            {/* Fixed Header */}
-            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Daftar sebagai Partner
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Pilih keahlian agar orderan yang masuk sesuai bidangmu.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setApplyOpen(false)}
-                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
-                aria-label="Tutup"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitApplication} className="flex flex-col flex-1 min-h-0">
-              {/* Scrollable Fields Only */}
-              <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Nama Lengkap
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Sesuai KTP / SIM"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                      Tanggal Lahir
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={birthDate}
-                      onChange={(e) => setBirthDate(e.target.value)}
-                      className={`${INPUT_CLASS} tabular-nums`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                      No. WhatsApp
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="08xxxxxxxxxx"
-                      className={`${INPUT_CLASS} tabular-nums`}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                    Pilih Peran / Keahlian (boleh lebih dari 1)
-                  </label>
-                  <div className="space-y-1.5">
-                    {SKILL_OPTIONS.map((opt) => {
-                      const checked = skills.includes(opt.id);
-                      return (
-                        <label
-                          key={opt.id}
-                          className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-                            checked
-                              ? 'bg-[#013880]/5 border-[#013880]/40 dark:bg-[#EAA32A]/10 dark:border-[#EAA32A]/50'
-                              : 'bg-slate-50 border-slate-200 dark:bg-[#090d16] dark:border-slate-800'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleSkill(opt.id)}
-                            className="mt-0.5 accent-[#013880] dark:accent-[#EAA32A]"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              {opt.label}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {opt.desc}
-                            </div>
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  {skillError && (
-                    <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">
-                      {skillError}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Merek Kendaraan
-                  </label>
-                  <input
-                    type="text"
-                    value={vehicleBrand}
-                    onChange={(e) => setVehicleBrand(e.target.value)}
-                    placeholder="Contoh: Honda Vario 160 / Toyota Avanza"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Plat Nomor
-                  </label>
-                  <input
-                    type="text"
-                    value={plateNumber}
-                    onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
-                    placeholder="Contoh: N 1234 AB"
-                    className={`${INPUT_CLASS} uppercase tabular-nums`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                    Data Keahlian
-                  </label>
-                  <input
-                    type="text"
-                    value={skillDetail}
-                    onChange={(e) => setSkillDetail(e.target.value)}
-                    placeholder="Contoh: Servis LCD HP / Mekanik motor / Guide Bromo"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-[11px] text-slate-500 dark:text-slate-400 flex flex-col gap-0.5">
-                  <span className="truncate">Email: {user.email}</span>
-                  <span className="font-mono truncate">UID: {user.uid}</span>
-                </div>
-              </div>
-
-              {/* Sticky Footer Submit */}
-              <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#111827] shrink-0">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[44px] rounded-lg bg-[#013880] hover:bg-[#00285c] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Send className="w-4 h-4" />
-                  {submitting ? 'Menyimpan...' : 'Simpan & Kirim ke WA Admin'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <PartnerApplySheet
+          user={user}
+          fullName={fullName}
+          birthDate={birthDate}
+          phone={phone}
+          skills={skills}
+          vehicleBrand={vehicleBrand}
+          plateNumber={plateNumber}
+          skillDetail={skillDetail}
+          skillError={skillError}
+          submitting={submitting}
+          onChangeFullName={setFullName}
+          onChangeBirthDate={setBirthDate}
+          onChangePhone={setPhone}
+          onToggleSkill={toggleSkill}
+          onChangeVehicleBrand={setVehicleBrand}
+          onChangePlateNumber={setPlateNumber}
+          onChangeSkillDetail={setSkillDetail}
+          onSubmit={handleSubmitApplication}
+          onClose={() => setApplyOpen(false)}
+        />
       )}
     </div>
   );
