@@ -10,7 +10,7 @@ import {
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
-import { MessageCircle, Send, Shield, X } from 'lucide-react';
+import { Camera, ImagePlus, MessageCircle, Send, Shield, X } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { playChime, sendBrowserNotification } from '../lib/sfx';
 import type { OrderChatRole, OrderMessageRecord, OrderRecord } from '../types';
@@ -25,6 +25,10 @@ interface OrderChatModalProps {
   onClose: () => void;
   onToast: (msg: string) => void;
 }
+
+type ChatMessageWithImage = OrderMessageRecord & {
+  imageUrl?: string;
+};
 
 const QUICK_REPLIES: Record<OrderChatRole, string[]> = {
   buyer: [
@@ -50,6 +54,48 @@ function formatTime(ms: number): string {
   });
 }
 
+async function compressImageFile(file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Format gambar tidak didukung.'));
+    el.src = dataUrl;
+  });
+
+  const maxWidth = 800;
+  const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+  const width = Math.max(1, Math.round(img.width * scale));
+  const height = Math.max(1, Math.round(img.height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas tidak tersedia.');
+
+  ctx.drawImage(img, 0, 0, width, height);
+
+  let quality = 0.65;
+  let output = canvas.toDataURL('image/jpeg', quality);
+  while (output.length > 340000 && quality > 0.3) {
+    quality -= 0.1;
+    output = canvas.toDataURL('image/jpeg', quality);
+  }
+
+  if (output.length > 350000) {
+    throw new Error('Ukuran foto nota terlalu besar. Coba ambil ulang lebih dekat.');
+  }
+
+  return output;
+}
+
 export function OrderChatModal({
   open,
   order,
@@ -60,13 +106,17 @@ export function OrderChatModal({
   onClose,
   onToast,
 }: OrderChatModalProps) {
-  const [messages, setMessages] = useState<OrderMessageRecord[]>([]);
+  const [messages, setMessages] = useState<ChatMessageWithImage[]>([]);
   const [draft, setDraft] = useState('');
+  const [imageDraft, setImageDraft] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const initializedRef = useRef(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
 
@@ -79,6 +129,8 @@ export function OrderChatModal({
   useEffect(() => {
     if (!open || !order || order.source === 'local') {
       setMessages([]);
+      setImageDraft(null);
+      setPreviewImage(null);
       setChatError(null);
       initializedRef.current = false;
       seenIdsRef.current.clear();
@@ -96,7 +148,7 @@ export function OrderChatModal({
     const unsub = onSnapshot(
       q,
       (snap) => {
-        const next: OrderMessageRecord[] = snap.docs.map((d) => {
+        const next: ChatMessageWithImage[] = snap.docs.map((d) => {
           const data = d.data();
           const created = data.createdAt;
           return {
@@ -106,6 +158,7 @@ export function OrderChatModal({
             senderRole: (data.senderRole as OrderChatRole) || 'buyer',
             senderName: String(data.senderName || 'Pengguna'),
             text: String(data.text || ''),
+            imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
             createdAtMs: created instanceof Timestamp ? created.toMillis() : Date.now(),
           };
         });
@@ -119,10 +172,11 @@ export function OrderChatModal({
           );
           if (incomingNew.length > 0) {
             const latest = incomingNew[incomingNew.length - 1];
+            const summary = latest.text || (latest.imageUrl ? 'Mengirim foto nota' : 'Pesan baru');
             playChime('diambil');
             sendBrowserNotification(
               `Chat Order ${order.orderId}`,
-              `${latest.senderName}: ${latest.text}`
+              `${latest.senderName}: ${summary}`
             );
             onToast(`Pesan baru dari ${latest.senderName}`);
           }
@@ -145,18 +199,40 @@ export function OrderChatModal({
   useEffect(() => {
     if (!open) return;
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, open]);
+  }, [messages.length, imageDraft, open]);
 
   if (!open || !order) return null;
 
   const canChat = Boolean(user && order.source !== 'local');
+
+  const handleImagePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !canChat) return;
+
+    if (!file.type.startsWith('image/')) {
+      setChatError('Pilih file gambar (JPG/PNG/WEBP).');
+      return;
+    }
+
+    setChatError(null);
+    try {
+      const compressed = await compressImageFile(file);
+      setImageDraft(compressed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memproses gambar.';
+      setChatError(msg);
+      onToast(msg);
+    }
+  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canChat || !user || sending) return;
 
     const cleanText = draft.trim().slice(0, 500);
-    if (!cleanText) return;
+    const cleanImage = imageDraft || '';
+    if (!cleanText && !cleanImage) return;
 
     const senderName =
       senderRole === 'admin'
@@ -168,17 +244,23 @@ export function OrderChatModal({
     setSending(true);
     setChatError(null);
     try {
-      await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
+      const payload: Record<string, unknown> = {
         orderId: order.orderId,
         senderUid: user.uid,
         senderRole,
         senderName,
-        text: cleanText,
+        text: cleanText || (cleanImage ? 'Nota jastip' : ''),
         createdAt: serverTimestamp(),
-      });
+      };
+      if (cleanImage) {
+        payload.imageUrl = cleanImage;
+      }
+
+      await addDoc(collection(db, 'orders', order.orderId, 'messages'), payload);
       setDraft('');
+      setImageDraft(null);
     } catch (err) {
-      setChatError('Pesan gagal terkirim. Periksa izin room chat.');
+      setChatError('Pesan/nota gagal terkirim. Periksa izin room chat & Firestore Rules.');
       onToast('Gagal mengirim pesan. Periksa izin room chat.');
       handleFirestoreError(err, OperationType.CREATE, `orders/${order.orderId}/messages`);
     } finally {
@@ -218,7 +300,7 @@ export function OrderChatModal({
         {/* Privacy Notice */}
         <div className="px-4 py-2 bg-blue-50/90 dark:bg-blue-950/30 border-b border-blue-200/70 dark:border-blue-900/60 text-[11px] text-slate-700 dark:text-slate-300 flex items-center gap-2 shrink-0">
           <Shield className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-          <span>Nomor WA disembunyikan demi privasi. Koordinasi jemput/antar cukup di room ini.</span>
+          <span>Nomor WA disembunyikan. Foto nota jastip bisa dikirim lewat galeri atau kamera.</span>
         </div>
 
         {/* Inline Error Banner */}
@@ -240,7 +322,7 @@ export function OrderChatModal({
             </div>
           ) : messages.length === 0 ? (
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
-              Belum ada pesan. Mulai koordinasi titik jemput atau catatan di sini.
+              Belum ada pesan. Mulai koordinasi titik jemput atau kirim foto nota jastip.
             </div>
           ) : (
             messages.map((msg) => {
@@ -265,13 +347,26 @@ export function OrderChatModal({
                     <span className="tabular-nums">{formatTime(msg.createdAtMs)}</span>
                   </div>
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed break-words ${
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed break-words space-y-1.5 ${
                       mine
                         ? 'bg-[#013880] text-white rounded-br-sm'
                         : 'bg-white dark:bg-[#111827] text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-sm'
                     }`}
                   >
-                    {msg.text}
+                    {msg.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImage(msg.imageUrl || null)}
+                        className="block rounded-xl overflow-hidden border border-black/10 cursor-pointer"
+                      >
+                        <img
+                          src={msg.imageUrl}
+                          alt="Nota jastip"
+                          className="max-h-52 w-auto object-cover"
+                        />
+                      </button>
+                    )}
+                    {msg.text && <div>{msg.text}</div>}
                   </div>
                 </div>
               );
@@ -296,11 +391,75 @@ export function OrderChatModal({
           </div>
         )}
 
+        {/* Image Preview Before Send */}
+        {imageDraft && (
+          <div className="px-3 pt-2 bg-white dark:bg-[#0f172a] flex items-center gap-2.5 shrink-0">
+            <img
+              src={imageDraft}
+              alt="Preview nota"
+              className="w-14 h-14 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
+            />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                Foto nota siap dikirim
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Boleh tambah catatan di sebelah atau langsung kirim.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImageDraft(null)}
+              className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 text-xs font-semibold cursor-pointer"
+            >
+              Hapus
+            </button>
+          </div>
+        )}
+
         {/* Composer */}
         <form
           onSubmit={handleSend}
-          className="p-3 bg-white dark:bg-[#0f172a] flex items-center gap-2 shrink-0"
+          className="p-3 bg-white dark:bg-[#0f172a] flex items-center gap-1.5 shrink-0"
         >
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImagePicked}
+            className="hidden"
+          />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleImagePicked}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            disabled={!canChat || sending}
+            onClick={() => galleryInputRef.current?.click()}
+            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Upload gambar nota dari galeri"
+            title="Upload gambar"
+          >
+            <ImagePlus className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            disabled={!canChat || sending}
+            onClick={() => cameraInputRef.current?.click()}
+            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Ambil foto nota dengan kamera"
+            title="Gunakan kamera"
+          >
+            <Camera className="w-4 h-4" />
+          </button>
+
           <input
             type="text"
             value={draft}
@@ -309,21 +468,44 @@ export function OrderChatModal({
             maxLength={500}
             placeholder={
               canChat
-                ? 'Tulis pesan ke driver / pelanggan...'
+                ? 'Tulis pesan atau catatan nota...'
                 : 'Sesi chat belum tersedia'
             }
-            className="flex-1 h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40"
+            className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-base sm:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40"
           />
           <button
             type="submit"
-            disabled={!canChat || sending || !draft.trim()}
-            className="h-10 px-4 rounded-xl bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+            disabled={!canChat || sending || (!draft.trim() && !imageDraft)}
+            className="h-10 px-3.5 rounded-xl bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
           >
             <Send className="w-3.5 h-3.5" />
             Kirim
           </button>
         </form>
       </div>
+
+      {/* Fullscreen Image Lightbox */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[90] bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewImage(null)}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
+            aria-label="Tutup preview nota"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={previewImage}
+            alt="Preview nota penuh"
+            className="max-h-[85dvh] max-w-full rounded-xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }
