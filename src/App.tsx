@@ -846,7 +846,7 @@ function MainApp() {
     orderId: string;
     serviceName: string;
   }): Promise<boolean> => {
-    let activeUser = user || auth.currentUser;
+    let activeUser = auth.currentUser || user;
     if (!activeUser) {
       try {
         const cred = await signInAnonymously(auth);
@@ -859,23 +859,45 @@ function MainApp() {
       }
     }
 
+    const cleanComment = (data.comment || '').trim().slice(0, 600);
+    if (cleanComment.length < 4) {
+      showToast('Ulasan minimal 4 karakter ya.');
+      return false;
+    }
+
+    const safeRating = Math.min(5, Math.max(1, Math.round(Number(data.rating) || 5)));
+    const safeAuthorName =
+      (data.isAnonymousAuthor ? 'Pelanggan Anonim' : (data.authorName || '').trim())
+        .slice(0, 60) || 'Pelanggan';
+
     try {
       await addDoc(collection(db, 'reviews'), {
         authorUid: activeUser.uid,
-        authorName: data.authorName.slice(0, 60),
+        authorName: safeAuthorName,
         isAnonymousAuthor: Boolean(data.isAnonymousAuthor),
-        rating: data.rating,
-        tags: data.tags.slice(0, 6),
-        lowRatingReasons: data.lowRatingReasons.slice(0, 6),
-        comment: data.comment.slice(0, 600),
-        orderId: data.orderId.slice(0, 40),
-        serviceName: data.serviceName.slice(0, 60),
+        rating: safeRating,
+        tags: Array.isArray(data.tags) ? data.tags.map(String).slice(0, 6) : [],
+        lowRatingReasons: Array.isArray(data.lowRatingReasons)
+          ? data.lowRatingReasons.map(String).slice(0, 6)
+          : [],
+        comment: cleanComment,
+        orderId: String(data.orderId || '').trim().slice(0, 40),
+        serviceName: String(data.serviceName || '').trim().slice(0, 60),
         createdAt: serverTimestamp(),
       });
       playChime('diambil');
       showToast('Terima kasih atas ulasanmu!');
       return true;
-    } catch (err) {
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      console.error('Submit review failed:', err);
+      if (code === 'permission-denied') {
+        showToast('Ulasan ditolak Firestore Rules. Cek publish rules & field ulasan.');
+        return false;
+      }
       handleFirestoreError(err, OperationType.CREATE, 'reviews');
       return false;
     }
