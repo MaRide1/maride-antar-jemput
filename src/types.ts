@@ -27,6 +27,13 @@ export type ServiceId =
   | 'Service HP'
   | 'Open Trip';
 
+export type PartnerSkill =
+  | 'driver_motor'
+  | 'driver_mobil'
+  | 'service_motor'
+  | 'service_hp'
+  | 'open_trip';
+
 export type ServiceIconName =
   | 'bike'
   | 'car'
@@ -132,6 +139,8 @@ export interface DriverRecord {
   name: string;
   email: string;
   vehicle: 'Motor' | 'Mobil' | 'Motor & Mobil' | 'Teknisi';
+  skills?: PartnerSkill[];
+  walletBalance?: number;
   active: boolean;
   createdAtMs: number;
 }
@@ -145,6 +154,7 @@ export interface DriverApplicationRecord {
   birthDate: string;
   phone: string;
   vehicle: DriverRecord['vehicle'];
+  skills?: PartnerSkill[];
   vehicleDetail: string;
   simUrl?: string;
   stnkUrl?: string;

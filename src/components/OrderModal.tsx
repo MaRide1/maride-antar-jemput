@@ -539,18 +539,33 @@ export function OrderModal({
 
             {/* Quick shop chips for food/jastip */}
             {isShop && (
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {SHOP_CHIPS.map((shop) => (
-                  <button
-                    key={shop.name}
-                    type="button"
-                    onClick={() => setAlamat(`${shop.name} (${shop.info})`)}
-                    className="flex-none px-3 py-1.5 rounded-lg bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#013880] dark:hover:border-[#EAA32A] transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    {shop.short}
-                  </button>
-                ))}
-              </div>
+              <>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {SHOP_CHIPS.map((shop) => (
+                    <button
+                      key={shop.name}
+                      type="button"
+                      onClick={() => setAlamat(`${shop.name} (${shop.info})`)}
+                      className="flex-none px-3 py-1.5 rounded-lg bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#013880] dark:hover:border-[#EAA32A] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      {shop.short}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="rounded-xl bg-[#eaf1fa] dark:bg-[#111c30] border border-[#013880]/20 dark:border-[#EAA32A]/30 px-3.5 py-2.5 space-y-1 text-[11px] leading-relaxed text-slate-700 dark:text-slate-200">
+                  <p className="font-bold text-[#013880] dark:text-[#EAA32A]">
+                    Aturan Jastip &amp; Antre
+                  </p>
+                  <p>
+                    • <strong>Harga barang</strong> dibayar konsumen langsung via{' '}
+                    <strong>QRIS / transfer</strong> (mengacu nota di room chat), bukan talangan cash driver.
+                  </p>
+                  <p>
+                    • <strong>Batas waktu tunggu gratis 15 menit.</strong> Jika resto/toko antre lebih lama, driver akan konfirmasi biaya tunggu di chat sebelum lanjut.
+                  </p>
+                </div>
+              </>
             )}
 
             {/* Pickup field */}
@@ -837,7 +852,7 @@ export function OrderModal({
         <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#1e293b] shrink-0 space-y-2.5">
           <div className="flex items-baseline justify-between bg-[#eaf1fa] dark:bg-[#0f172a] rounded-xl px-4 py-2.5">
             <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Perkiraan tarif
+              {isShop ? 'Perkiraan tarif jasa (belum termasuk barang)' : 'Perkiraan tarif'}
             </span>
             <span className="text-lg font-extrabold text-[#013880] dark:text-[#EAA32A] tabular-nums">
               {estLabel}
