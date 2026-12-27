@@ -1,4 +1,12 @@
-﻿export type TabName = 'home' | 'tarif' | 'aktivitas' | 'ulasan' | 'akun' | 'chat' | 'driver';
+﻿export type TabName =
+  | 'home'
+  | 'tarif'
+  | 'aktivitas'
+  | 'ulasan'
+  | 'akun'
+  | 'chat'
+  | 'driver'
+  | 'open-trip';
 
 export type OrderStatus = 'MENUNGGU DRIVER' | 'DIPICKUP' | 'SELESAI' | 'BATAL';
 
@@ -15,7 +23,9 @@ export type ServiceId =
   | 'Anjem Mobil'
   | 'Jasa Antar Makanan'
   | 'Jasa Belanja (Titip Beli)'
-  | 'Servis Motor';
+  | 'Servis Motor'
+  | 'Service HP'
+  | 'Open Trip';
 
 export type ServiceIconName =
   | 'bike'
@@ -25,7 +35,9 @@ export type ServiceIconName =
   | 'wrench'
   | 'snowflake'
   | 'cpu'
-  | 'plug';
+  | 'plug'
+  | 'smartphone'
+  | 'compass';
 
 export interface ServiceItem {
   id: ServiceId;
@@ -35,7 +47,22 @@ export interface ServiceItem {
   iconBg: string;
   darkIconBg: string;
   iconName: ServiceIconName;
-  category: 'ride' | 'delivery' | 'service';
+  category: 'ride' | 'delivery' | 'service' | 'trip';
+}
+
+export interface OpenTripRecord {
+  id: string;
+  title: string;
+  destination: string;
+  departureDate: string;
+  priceRaw: number;
+  quota: number;
+  description: string;
+  imageUrl?: string;
+  partnerUid: string;
+  partnerName: string;
+  active: boolean;
+  createdAtMs: number;
 }
 
 export interface Coords {

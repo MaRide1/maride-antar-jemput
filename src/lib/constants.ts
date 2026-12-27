@@ -67,6 +67,26 @@ export const SERVICES: ServiceItem[] = [
     iconName: 'wrench',
     category: 'service',
   },
+  {
+    id: 'Service HP',
+    label: 'Service HP',
+    tarifLabel: 'Perbaikan & Cek HP',
+    priceStart: 'Menyesuaikan Mitra',
+    iconBg: '#dcfce7',
+    darkIconBg: '#052e16',
+    iconName: 'smartphone',
+    category: 'service',
+  },
+  {
+    id: 'Open Trip',
+    label: 'Open Trip',
+    tarifLabel: 'Paket Wisata & Trip',
+    priceStart: 'Lihat Menu Trip',
+    iconBg: '#ffedd5',
+    darkIconBg: '#431407',
+    iconName: 'compass',
+    category: 'trip',
+  },
 ];
 
 export const FAVORITE_LOCATIONS = [
@@ -117,7 +137,7 @@ export const HOW_IT_WORKS = [
 ];
 
 export const isOnSiteService = (serviceName: string): boolean => {
-  return serviceName.includes('Servis');
+  return serviceName.includes('Servis') || serviceName.includes('Service');
 };
 
 export const isShoppingService = (serviceName: string): boolean => {
@@ -132,8 +152,12 @@ export const isRideService = (serviceName: string): boolean => {
   return serviceName === 'Ojek Motor' || serviceName === 'Anjem Mobil';
 };
 
+export const isTripService = (serviceName: string): boolean => {
+  return serviceName === 'Open Trip';
+};
+
 export const calculatePrice = (serviceName: string, distanceKm: number): number => {
-  if (isOnSiteService(serviceName)) return 0;
+  if (isOnSiteService(serviceName) || isTripService(serviceName)) return 0;
   if (!distanceKm || distanceKm <= 0) return 0;
   if (serviceName.includes('Mobil')) {
     const mobilPrice = Math.round(distanceKm * 16000);

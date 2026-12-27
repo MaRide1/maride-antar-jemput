@@ -1,9 +1,11 @@
 import {
   Bike,
   Car,
+  Compass,
   Cpu,
   PlugZap,
   ShoppingBag,
+  Smartphone,
   Snowflake,
   Utensils,
   Wrench,
@@ -27,6 +29,10 @@ export function getServiceTileClasses(name: ServiceItem['iconName']): string {
     case 'cpu':
       return 'bg-[#fee2e2] dark:bg-rose-950/70';
     case 'plug':
+      return 'bg-[#ffedd5] dark:bg-orange-950/70';
+    case 'smartphone':
+      return 'bg-[#dcfce7] dark:bg-emerald-950/70';
+    case 'compass':
       return 'bg-[#ffedd5] dark:bg-orange-950/70';
   }
 }
@@ -54,5 +60,9 @@ export function ServiceIcon({ name, className = 'w-6 h-6' }: ServiceIconProps) {
       return <Cpu className={`${className} text-rose-700 dark:text-rose-300`} />;
     case 'plug':
       return <PlugZap className={`${className} text-orange-700 dark:text-orange-300`} />;
+    case 'smartphone':
+      return <Smartphone className={`${className} text-emerald-700 dark:text-emerald-300`} />;
+    case 'compass':
+      return <Compass className={`${className} text-orange-700 dark:text-orange-300`} />;
   }
 }

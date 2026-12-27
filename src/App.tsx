@@ -4,6 +4,7 @@ import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import {
   addDoc,
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -31,6 +32,7 @@ import { ChatScreen } from './components/ChatScreen';
 import { DriverBoardScreen } from './components/DriverBoardScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeScreen } from './components/HomeScreen';
+import { OpenTripScreen } from './components/OpenTripScreen';
 import { OrderChatModal } from './components/OrderChatModal';
 import { OrderModal } from './components/OrderModal';
 import { SplashScreen } from './components/SplashScreen';
@@ -56,6 +58,7 @@ import {
 import type {
   DriverApplicationRecord,
   DriverRecord,
+  OpenTripRecord,
   OrderRecord,
   OrderStage,
   ReviewRecord,
@@ -180,6 +183,7 @@ function MainApp() {
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [driverApplications, setDriverApplications] = useState<DriverApplicationRecord[]>([]);
+  const [openTrips, setOpenTrips] = useState<OpenTripRecord[]>([]);
 
   // Order Modal
   const [orderModalOpen, setOrderModalOpen] = useState(false);
@@ -314,6 +318,38 @@ function MainApp() {
     return unsub;
   }, []);
 
+  // Public Open Trips live subscription
+  useEffect(() => {
+    const q = query(collection(db, 'open_trips'), orderBy('createdAtMs', 'desc'), limit(50));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const items: OpenTripRecord[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            title: String(data.title || ''),
+            destination: String(data.destination || ''),
+            departureDate: String(data.departureDate || 'Jadwal Fleksibel'),
+            priceRaw: Number(data.priceRaw || 0),
+            quota: Number(data.quota || 1),
+            description: String(data.description || ''),
+            imageUrl: data.imageUrl ? String(data.imageUrl) : undefined,
+            partnerUid: String(data.partnerUid || ''),
+            partnerName: String(data.partnerName || 'Partner MaRide'),
+            active: Boolean(data.active),
+            createdAtMs: Number(data.createdAtMs || Date.now()),
+          };
+        });
+        setOpenTrips(items);
+      },
+      (err) => {
+        console.warn('Open trips listener warning:', err);
+      }
+    );
+    return unsub;
+  }, []);
+
   // Customer own orders live subscription (no composite index needed)
   useEffect(() => {
     if (!authReady || !user) {
@@ -443,7 +479,6 @@ function MainApp() {
           seen.add(msgId);
           chatSeenRef.current[order.orderId] = seen;
 
-          // Jika modal chat order ini sedang terbuka, notifikasi sudah ditangani OrderChatModal
           if (openChatOrderIdRef.current === order.orderId) return;
 
           const senderUid = String(data.senderUid || '');
@@ -566,8 +601,70 @@ function MainApp() {
   };
 
   const openOrderModal = (svc: ServiceId) => {
+    if (svc === 'Open Trip') {
+      goTab('open-trip');
+      return;
+    }
     setOrderService(svc);
     setOrderModalOpen(true);
+  };
+
+  const handleSelectTripOrder = (
+    svc: ServiceId,
+    prefill: { destination: string; notes: string }
+  ) => {
+    setOrderService(svc);
+    setOrderModalOpen(true);
+    showToast(`Trip dipilih: ${prefill.destination}`);
+  };
+
+  const handleCreateTrip = async (trip: {
+    title: string;
+    destination: string;
+    departureDate: string;
+    priceRaw: number;
+    quota: number;
+    description: string;
+    partnerName: string;
+  }): Promise<boolean> => {
+    if (!user || (!isAdmin && !isDriver)) {
+      showToast('Hanya partner aktif yang bisa menambah menu trip.');
+      return false;
+    }
+    try {
+      await addDoc(collection(db, 'open_trips'), {
+        ...trip,
+        partnerUid: user.uid,
+        active: true,
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+      });
+      showToast(`Menu trip "${trip.title}" berhasil dipublikasikan`);
+      return true;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'open_trips');
+      return false;
+    }
+  };
+
+  const handleToggleTripActive = async (trip: OpenTripRecord) => {
+    try {
+      await updateDoc(doc(db, 'open_trips', trip.id), {
+        active: !trip.active,
+      });
+      showToast(trip.active ? 'Menu trip dinonaktifkan' : 'Menu trip diaktifkan');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `open_trips/${trip.id}`);
+    }
+  };
+
+  const handleDeleteTrip = async (trip: OpenTripRecord) => {
+    try {
+      await deleteDoc(doc(db, 'open_trips', trip.id));
+      showToast(`Menu trip "${trip.title}" dihapus`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `open_trips/${trip.id}`);
+    }
   };
 
   const handleSignInGoogle = async (): Promise<User | null> => {
@@ -604,7 +701,6 @@ function MainApp() {
     let cloudSaved = false;
     let activeUser = user || auth.currentUser;
 
-    // Jika belum login & order perlu masuk ke sistem Admin/Driver, buat sesi tamu anonim otomatis
     if (saveToCloud && !activeUser) {
       try {
         const cred = await signInAnonymously(auth);
@@ -799,7 +895,7 @@ function MainApp() {
           createdAt: serverTimestamp(),
         });
       }
-      showToast(`Driver ${driver.name} disimpan`);
+      showToast(`Partner ${driver.name} disimpan`);
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `drivers/${driver.uid}`);
     }
@@ -818,7 +914,7 @@ function MainApp() {
         status: 'APPROVED',
         reviewedAt: serverTimestamp(),
       });
-      showToast(`Driver ${app.name} disetujui & aktif`);
+      showToast(`Partner ${app.name} disetujui & aktif`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `driver_applications/${app.uid}`);
     }
@@ -1022,6 +1118,19 @@ function MainApp() {
             />
           )}
           {activeTab === 'tarif' && <TarifScreen onOpenOrder={openOrderModal} />}
+          {activeTab === 'open-trip' && (
+            <OpenTripScreen
+              user={user}
+              isAdmin={isAdmin}
+              isDriver={isDriver}
+              trips={openTrips}
+              onBack={() => goTab('home')}
+              onSelectTripOrder={handleSelectTripOrder}
+              onCreateTrip={handleCreateTrip}
+              onToggleTripActive={handleToggleTripActive}
+              onDeleteTrip={handleDeleteTrip}
+            />
+          )}
           {activeTab === 'aktivitas' && (
             <AktivitasScreen
               orders={customerOrders}

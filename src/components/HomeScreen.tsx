@@ -4,10 +4,12 @@ import {
   Bike,
   Car,
   ChevronRight,
+  Compass,
   MapPin,
   MessageCircle,
   Search,
   ShoppingBag,
+  Smartphone,
   Star,
   Utensils,
   Wrench,
@@ -46,6 +48,14 @@ export function HomeScreen({
   const topReviews = useMemo(() => {
     return reviews.filter((r) => r.rating >= 4 && r.comment.trim().length > 3).slice(0, 4);
   }, [reviews]);
+
+  const handleSelectService = (serviceId: ServiceId) => {
+    if (serviceId === 'Open Trip') {
+      onGoTab('open-trip');
+      return;
+    }
+    onOpenOrder(serviceId);
+  };
 
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
@@ -88,7 +98,7 @@ export function HomeScreen({
               Mau ke mana hari ini?
             </h1>
             <p className="hidden lg:block text-sm text-blue-50/90 mt-2 max-w-xl leading-relaxed">
-              Antar jemput motor &amp; mobil, pesan makanan, jastip kebutuhan kos, dan bantuan motor langsung ke lokasi di sekitar kampus Malang.
+              Antar jemput motor &amp; mobil, pesan makanan, jastip kebutuhan kos, servis motor &amp; HP, hingga open trip bersama partner.
             </p>
           </div>
 
@@ -131,11 +141,11 @@ export function HomeScreen({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenOrder('Jasa Antar Makanan')}
+                  onClick={() => onGoTab('open-trip')}
                   className="flex items-center justify-center gap-1.5 h-10 px-2 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-[#0b101b] text-[#013880] dark:text-[#EAA32A] hover:border-[#013880]/40 dark:hover:border-[#EAA32A]/40 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <Utensils className="w-3.5 h-3.5 shrink-0" />
-                  Makanan
+                  <Compass className="w-3.5 h-3.5 shrink-0" />
+                  Open Trip
                 </button>
               </div>
             </div>
@@ -173,19 +183,19 @@ export function HomeScreen({
           </button>
           <button
             type="button"
-            onClick={() => onOpenOrder('Anjem Mobil')}
+            onClick={() => onOpenOrder('Service HP')}
             className="flex items-center justify-center gap-1.5 h-10 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-[#0b101b] text-[#013880] dark:text-[#EAA32A] text-xs font-semibold active:scale-[0.98] transition-transform cursor-pointer"
           >
-            <Car className="w-3.5 h-3.5 shrink-0" />
-            Mobil
+            <Smartphone className="w-3.5 h-3.5 shrink-0" />
+            Service HP
           </button>
           <button
             type="button"
-            onClick={() => onOpenOrder('Jasa Antar Makanan')}
+            onClick={() => onGoTab('open-trip')}
             className="flex items-center justify-center gap-1.5 h-10 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-[#0b101b] text-[#013880] dark:text-[#EAA32A] text-xs font-semibold active:scale-[0.98] transition-transform cursor-pointer"
           >
-            <Utensils className="w-3.5 h-3.5 shrink-0" />
-            Makanan
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            Open Trip
           </button>
         </div>
       </div>
@@ -207,7 +217,7 @@ export function HomeScreen({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari layanan, misal: motor, makanan"
+              placeholder="Cari layanan, misal: service hp, trip"
               className="w-full h-10 pl-10 pr-4 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40 focus:border-[#013880] dark:focus:border-[#EAA32A]"
             />
           </label>
@@ -218,12 +228,12 @@ export function HomeScreen({
             Belum ada layanan yang cocok dengan kata kunci &ldquo;{query}&rdquo;.
           </div>
         ) : (
-          <div className="grid grid-cols-4 md:grid-cols-8 gap-x-2.5 gap-y-4">
+          <div className="grid grid-cols-4 md:grid-cols-7 gap-x-2.5 gap-y-4">
             {filteredServices.map((svc) => (
               <button
                 key={svc.id}
                 type="button"
-                onClick={() => onOpenOrder(svc.id)}
+                onClick={() => handleSelectService(svc.id)}
                 className="group flex flex-col items-center gap-2 min-h-[44px] p-1 rounded-2xl transition-transform active:scale-95 cursor-pointer"
               >
                 <span
@@ -240,22 +250,22 @@ export function HomeScreen({
         )}
       </section>
 
-      {/* Promo Banners */}
+      {/* Promo Banners (5 Banner) */}
       <section className="px-4 sm:px-6 mt-7">
-        <div className="flex md:grid md:grid-cols-3 gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
+        <div className="flex md:grid md:grid-cols-5 gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
           <button
             type="button"
             onClick={() => onOpenOrder('Ojek Motor')}
-            className="flex-none w-[84%] sm:w-[68%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-5 min-h-[120px] bg-gradient-to-br from-[#013880] to-[#1d4ed8] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
+            className="flex-none w-[78%] sm:w-[56%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-4 min-h-[120px] bg-gradient-to-br from-[#013880] to-[#1d4ed8] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
           >
-            <h3 className="text-base font-bold tracking-tight leading-snug max-w-[76%]">
+            <h3 className="text-sm font-bold tracking-tight leading-snug max-w-[82%]">
               Telat kelas? Kami jemput.
             </h3>
-            <p className="text-xs text-blue-100/90 mt-1 max-w-[76%]">
-              Antar jemput motor &amp; mobil di sekitar kampus
+            <p className="text-[11px] text-blue-100/90 mt-1 max-w-[82%]">
+              Antar jemput motor &amp; mobil
             </p>
             <Bike
-              className="w-20 h-20 absolute -right-2 -bottom-2 text-white/15"
+              className="w-16 h-16 absolute -right-2 -bottom-2 text-white/15"
               aria-hidden="true"
             />
           </button>
@@ -263,16 +273,16 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onOpenOrder('Jasa Belanja (Titip Beli)')}
-            className="flex-none w-[84%] sm:w-[68%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-5 min-h-[120px] bg-gradient-to-br from-[#b45309] to-[#EAA32A] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
+            className="flex-none w-[78%] sm:w-[56%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-4 min-h-[120px] bg-gradient-to-br from-[#b45309] to-[#EAA32A] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
           >
-            <h3 className="text-base font-bold tracking-tight leading-snug max-w-[76%]">
+            <h3 className="text-sm font-bold tracking-tight leading-snug max-w-[82%]">
               Mager keluar kos? Titip aja.
             </h3>
-            <p className="text-xs text-amber-50/90 mt-1 max-w-[76%]">
-              Makanan, fotokopi, ATK, dan kebutuhan kos
+            <p className="text-[11px] text-amber-50/90 mt-1 max-w-[82%]">
+              Makanan, ATK &amp; kebutuhan kos
             </p>
             <ShoppingBag
-              className="w-20 h-20 absolute -right-2 -bottom-2 text-white/15"
+              className="w-16 h-16 absolute -right-2 -bottom-2 text-white/15"
               aria-hidden="true"
             />
           </button>
@@ -280,16 +290,50 @@ export function HomeScreen({
           <button
             type="button"
             onClick={() => onOpenOrder('Servis Motor')}
-            className="flex-none w-[84%] sm:w-[68%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-5 min-h-[120px] bg-gradient-to-br from-[#0f766e] to-[#0d9488] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
+            className="flex-none w-[78%] sm:w-[56%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-4 min-h-[120px] bg-gradient-to-br from-[#0f766e] to-[#0d9488] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
           >
-            <h3 className="text-base font-bold tracking-tight leading-snug max-w-[76%]">
+            <h3 className="text-sm font-bold tracking-tight leading-snug max-w-[82%]">
               Motor mogok? Kami bantu.
             </h3>
-            <p className="text-xs text-teal-50/90 mt-1 max-w-[76%]">
-              Panggil teknisi &amp; bantuan langsung ke lokasi
+            <p className="text-[11px] text-teal-50/90 mt-1 max-w-[82%]">
+              Teknisi &amp; bantuan ke lokasi
             </p>
             <Wrench
-              className="w-20 h-20 absolute -right-2 -bottom-2 text-white/15"
+              className="w-16 h-16 absolute -right-2 -bottom-2 text-white/15"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenOrder('Service HP')}
+            className="flex-none w-[78%] sm:w-[56%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-4 min-h-[120px] bg-gradient-to-br from-[#15803d] to-[#22c55e] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
+          >
+            <h3 className="text-sm font-bold tracking-tight leading-snug max-w-[82%]">
+              HP error atau layar retak?
+            </h3>
+            <p className="text-[11px] text-emerald-50/90 mt-1 max-w-[82%]">
+              Cek &amp; perbaikan praktis
+            </p>
+            <Smartphone
+              className="w-16 h-16 absolute -right-2 -bottom-2 text-white/15"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onGoTab('open-trip')}
+            className="flex-none w-[78%] sm:w-[56%] md:w-auto snap-center text-left relative overflow-hidden rounded-2xl p-4 min-h-[120px] bg-gradient-to-br from-[#c2410c] to-[#f97316] text-white cursor-pointer transition-transform hover:-translate-y-0.5"
+          >
+            <h3 className="text-sm font-bold tracking-tight leading-snug max-w-[82%]">
+              Liburan bareng? Buka Trip.
+            </h3>
+            <p className="text-[11px] text-orange-50/90 mt-1 max-w-[82%]">
+              Menu open trip dari partner
+            </p>
+            <Compass
+              className="w-16 h-16 absolute -right-2 -bottom-2 text-white/15"
               aria-hidden="true"
             />
           </button>

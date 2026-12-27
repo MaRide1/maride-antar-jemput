@@ -63,7 +63,7 @@ export function AkunScreen({
 }: AkunScreenProps) {
   const displayName = user?.displayName || localName || 'Pelanggan';
   const subtitle = user?.email || localPhone || 'Belum masuk akun';
-  const roleLabel = isAdmin ? 'ADMIN' : isDriver ? 'DRIVER' : user ? 'MEMBER' : 'GUEST';
+  const roleLabel = isAdmin ? 'ADMIN' : isDriver ? 'PARTNER' : user ? 'MEMBER' : 'GUEST';
 
   const { canPromptInstall, isInstalled, isInstalling, isIosSafari, promptInstall } =
     useInstallPrompt();
@@ -113,23 +113,23 @@ export function AkunScreen({
         createdAt: serverTimestamp(),
       });
     } catch (err) {
-      console.warn('Gagal menyimpan pengajuan driver ke Firestore:', err);
+      console.warn('Gagal menyimpan pengajuan partner ke Firestore:', err);
     } finally {
       setSubmitting(false);
     }
 
     const text = [
-      '*PENDAFTARAN DRIVER MARIDE*',
+      '*PENDAFTARAN PARTNER MARIDE*',
       '',
       `Nama Lengkap: ${fullName.trim()}`,
       `Tanggal Lahir: ${birthDate}`,
       `No. WhatsApp: ${phone.trim()}`,
-      `Jenis Kendaraan: ${vehicle}`,
-      `Merk / Plat Nomor: ${vehicleDetail.trim()}`,
+      `Jenis Kendaraan / Keahlian: ${vehicle}`,
+      `Detail / Plat Nomor: ${vehicleDetail.trim()}`,
       `Email Google: ${user.email || '-'}`,
       `UID Firebase: ${user.uid}`,
       '',
-      'Data sudah tersimpan di database. Mohon diverifikasi dan diaktifkan sebagai driver MaRide. Terima kasih!',
+      'Data sudah tersimpan di database. Mohon diverifikasi dan diaktifkan sebagai partner MaRide. Terima kasih!',
     ].join('\n');
 
     const waUrl = `https://api.whatsapp.com/send?phone=${WA_ADMIN_1}&text=${encodeURIComponent(text)}`;
@@ -396,11 +396,11 @@ export function AkunScreen({
                 <Bike className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {isAdmin ? 'Panel Admin & Driver' : 'Papan Driver'}
+                    {isAdmin ? 'Panel Admin & Partner' : 'Papan Partner'}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">
                     {isAdmin
-                      ? 'Kelola order, komisi 15%, & daftar driver'
+                      ? 'Kelola order, komisi 15%, & daftar partner'
                       : 'Lihat & proses orderan masuk'}
                   </div>
                 </div>
@@ -415,11 +415,11 @@ export function AkunScreen({
                 <UserPlus className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Daftar sebagai Driver
+                    Daftar sebagai Partner
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">
                     {user
-                      ? 'Simpan ke Firestore & kirim UID ke WA admin'
+                      ? 'Gabung sebagai driver, teknisi, atau mitra trip'
                       : 'Masuk Google dulu untuk mendaftar'}
                   </div>
                 </div>
@@ -434,7 +434,7 @@ export function AkunScreen({
         </footer>
       </div>
 
-      {/* Bottom-Sheet (Mobile) / Modal (Desktop): Pendaftaran Driver */}
+      {/* Bottom-Sheet (Mobile) / Modal (Desktop): Pendaftaran Partner */}
       {applyOpen && user && (
         <div
           className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 sm:p-4"
@@ -445,7 +445,7 @@ export function AkunScreen({
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Daftar sebagai Driver
+                  Daftar sebagai Partner
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Tersimpan di Firestore &amp; diteruskan ke WA Admin.
@@ -516,20 +516,20 @@ export function AkunScreen({
                   <option value="Motor">Motor</option>
                   <option value="Mobil">Mobil</option>
                   <option value="Motor & Mobil">Motor &amp; Mobil</option>
-                  <option value="Teknisi">Teknisi</option>
+                  <option value="Teknisi">Teknisi (Motor / HP)</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Merk &amp; Plat Nomor Kendaraan
+                  Merk &amp; Plat Nomor / Detail Keahlian
                 </label>
                 <input
                   type="text"
                   required
                   value={vehicleDetail}
                   onChange={(e) => setVehicleDetail(e.target.value)}
-                  placeholder="Contoh: Honda Beat - N 1234 AB"
+                  placeholder="Contoh: Honda Beat - N 1234 AB / Servis LCD HP"
                   className={INPUT_CLASS}
                 />
               </div>
