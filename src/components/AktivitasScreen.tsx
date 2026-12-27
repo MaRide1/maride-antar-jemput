@@ -10,6 +10,7 @@ interface AktivitasScreenProps {
   onReviewOrder: (order: OrderRecord) => void;
   onRepeatOrder: (serviceId: ServiceId) => void;
   onSignIn: () => void;
+  onOpenChat?: (order: OrderRecord) => void;
 }
 
 const STEPS: { key: OrderStage; label: string }[] = [
@@ -86,6 +87,7 @@ export function AktivitasScreen({
   onReviewOrder,
   onRepeatOrder,
   onSignIn,
+  onOpenChat,
 }: AktivitasScreenProps) {
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
@@ -161,6 +163,11 @@ export function AktivitasScreen({
                 hour: '2-digit',
                 minute: '2-digit',
               });
+              const canOpenRoomChat =
+                Boolean(onOpenChat) &&
+                order.source === 'cloud' &&
+                order.status !== 'BATAL' &&
+                (order.status === 'DIPICKUP' || order.status === 'SELESAI');
 
               const badgeClasses =
                 statusInfo.tone === 'ok'
@@ -289,6 +296,16 @@ export function AktivitasScreen({
                       >
                         <Star className="w-3.5 h-3.5" />
                         Beri ulasan
+                      </button>
+                    )}
+                    {canOpenRoomChat && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenChat?.(order)}
+                        className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Chat Driver
                       </button>
                     )}
                     <button

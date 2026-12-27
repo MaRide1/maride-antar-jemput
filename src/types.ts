@@ -124,3 +124,15 @@ export interface DriverApplicationRecord {
   status: DriverApplicationStatus;
   createdAtMs: number;
 }
+
+export type OrderChatRole = 'buyer' | 'driver' | 'admin';
+
+export interface OrderMessageRecord {
+  id: string;
+  orderId: string;
+  senderUid: string;
+  senderRole: OrderChatRole;
+  senderName: string;
+  text: string;
+  createdAtMs: number;
+}
