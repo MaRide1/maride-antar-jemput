@@ -408,24 +408,26 @@ export function DriverBoardScreen({
         {/* TAB 1: ORDERAN */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
-                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Menunggu Driver
+            {isAdmin && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Menunggu Driver
+                  </div>
+                  <div className="text-2xl font-bold text-amber-700 dark:text-[#EAA32A] mt-1 tabular-nums">
+                    {earningsSummary.waitingCount}
+                  </div>
                 </div>
-                <div className="text-2xl font-bold text-amber-700 dark:text-[#EAA32A] mt-1 tabular-nums">
-                  {earningsSummary.waitingCount}
+                <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Sedang Berjalan
+                  </div>
+                  <div className="text-2xl font-bold text-[#013880] dark:text-blue-400 mt-1 tabular-nums">
+                    {earningsSummary.inProgressCount}
+                  </div>
                 </div>
               </div>
-              <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
-                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Sedang Berjalan
-                </div>
-                <div className="text-2xl font-bold text-[#013880] dark:text-blue-400 mt-1 tabular-nums">
-                  {earningsSummary.inProgressCount}
-                </div>
-              </div>
-            </div>
+            )}
 
             {activeOrders.length === 0 ? (
               <div className="bg-white dark:bg-[#111827] rounded-2xl p-10 text-center border border-slate-200/80 dark:border-slate-800">
@@ -497,7 +499,7 @@ export function DriverBoardScreen({
                             Pemesan:
                           </strong>{' '}
                           {order.customerName}
-                          {isAdmin && order.phone ? ` (${order.phone})` : ' · WA disembunyikan'}
+                          {isAdmin && order.phone ? ` (${order.phone})` : ''}
                         </p>
                         <p>
                           <strong className="font-semibold text-slate-800 dark:text-slate-100">
