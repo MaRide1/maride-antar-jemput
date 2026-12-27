@@ -203,6 +203,13 @@ function MainApp() {
 
   // Order Room Chat Modal
   const [chatOrder, setChatOrder] = useState<OrderRecord | null>(null);
+  const openChatOrderIdRef = useRef<string | null>(null);
+  const chatSeenRef = useRef<Record<string, Set<string>>>({});
+  const chatInitRef = useRef<Record<string, boolean>>({});
+
+  useEffect(() => {
+    openChatOrderIdRef.current = chatOrder?.orderId ?? null;
+  }, [chatOrder]);
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -394,6 +401,74 @@ function MainApp() {
     );
     return unsub;
   }, [authReady, user, isAdmin, isDriver]);
+
+  // Real-time chat notification listener (berjalan walau modal chat tertutup)
+  useEffect(() => {
+    if (!authReady || !user) return;
+
+    const targetOrders = isAdmin || isDriver ? allDriverOrders : cloudOrders;
+    const activeChatOrders = targetOrders.filter(
+      (o) =>
+        o.source === 'cloud' &&
+        (o.status === 'MENUNGGU DRIVER' || o.status === 'DIPICKUP') &&
+        (isAdmin || o.ownerUid === user.uid || o.driverUid === user.uid)
+    );
+
+    const unsubs = activeChatOrders.map((order) => {
+      const q = query(
+        collection(db, 'orders', order.orderId, 'messages'),
+        orderBy('createdAt', 'desc'),
+        limit(1)
+      );
+
+      return onSnapshot(
+        q,
+        (snap) => {
+          if (snap.empty) {
+            chatInitRef.current[order.orderId] = true;
+            return;
+          }
+          const latestDoc = snap.docs[0];
+          const data = latestDoc.data();
+          const msgId = latestDoc.id;
+
+          if (!chatInitRef.current[order.orderId]) {
+            chatInitRef.current[order.orderId] = true;
+            chatSeenRef.current[order.orderId] = new Set([msgId]);
+            return;
+          }
+
+          const seen = chatSeenRef.current[order.orderId] || new Set<string>();
+          if (seen.has(msgId)) return;
+          seen.add(msgId);
+          chatSeenRef.current[order.orderId] = seen;
+
+          // Jika modal chat order ini sedang terbuka, notifikasi sudah ditangani OrderChatModal
+          if (openChatOrderIdRef.current === order.orderId) return;
+
+          const senderUid = String(data.senderUid || '');
+          const senderName = String(data.senderName || 'Pengguna');
+          const text = String(data.text || '');
+
+          if (senderUid && senderUid !== user.uid) {
+            playChime('diambil');
+            sendBrowserNotification(
+              `Chat Order ${order.orderId}`,
+              `${senderName}: ${text}`
+            );
+            showToast(`Pesan baru dari ${senderName}: ${text}`);
+          }
+        },
+        (err) => {
+          console.warn(`Chat notif listener warning (${order.orderId}):`, err);
+        }
+      );
+    });
+
+    return () => {
+      unsubs.forEach((unsub) => unsub());
+    };
+  }, [authReady, user, isAdmin, isDriver, allDriverOrders, cloudOrders, showToast]);
 
   // Admin drivers list live subscription
   useEffect(() => {
