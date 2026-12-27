@@ -4,12 +4,15 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   Bell,
   Bike,
+  CheckCircle2,
   ChevronRight,
+  Download,
   LogIn,
   LogOut,
   MessageCircle,
   Moon,
   Send,
+  Share,
   Star,
   User as UserIcon,
   UserPlus,
@@ -17,6 +20,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import { WA_ADMIN_1 } from '../lib/constants';
 import { db } from '../lib/firebase';
 import type { DriverRecord, TabName } from '../types';
@@ -61,6 +65,10 @@ export function AkunScreen({
   const subtitle = user?.email || localPhone || 'Belum masuk akun';
   const roleLabel = isAdmin ? 'ADMIN' : isDriver ? 'DRIVER' : user ? 'MEMBER' : 'GUEST';
 
+  const { canPromptInstall, isInstalled, isInstalling, isIosSafari, promptInstall } =
+    useInstallPrompt();
+  const [showIosGuide, setShowIosGuide] = useState(false);
+
   const [applyOpen, setApplyOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fullName, setFullName] = useState(user?.displayName || localName || '');
@@ -68,6 +76,13 @@ export function AkunScreen({
   const [phone, setPhone] = useState(localPhone || '');
   const [vehicle, setVehicle] = useState<DriverRecord['vehicle']>('Motor');
   const [vehicleDetail, setVehicleDetail] = useState('');
+
+  const handleInstallClick = async () => {
+    const result = await promptInstall();
+    if (result === 'ios' || result === 'unavailable') {
+      setShowIosGuide((prev) => !prev);
+    }
+  };
 
   const handleOpenApply = () => {
     if (!user) {
@@ -202,6 +217,60 @@ export function AkunScreen({
             Preferensi
           </h2>
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+            {/* Pasang Aplikasi (PWA) */}
+            <div className="px-4 py-3.5 space-y-2.5">
+              <div className="flex items-center gap-3">
+                <Download className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                      Pasang Aplikasi MaRide
+                    </span>
+                    {isInstalled && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Terpasang
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {isInstalled
+                      ? 'Sudah aktif di layar utama'
+                      : 'Tambahkan ke layar utama seperti aplikasi'}
+                  </div>
+                </div>
+                {!isInstalled && (
+                  <button
+                    type="button"
+                    disabled={isInstalling}
+                    onClick={handleInstallClick}
+                    className="h-9 px-3 rounded-lg bg-[#013880] hover:bg-[#00285c] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    {isInstalling ? 'Memproses...' : canPromptInstall ? 'Pasang' : 'Cara Pasang'}
+                  </button>
+                )}
+              </div>
+
+              {(showIosGuide || (!canPromptInstall && !isInstalled && isIosSafari)) && (
+                <div className="rounded-lg bg-slate-50 dark:bg-[#0b101b] border border-slate-200/80 dark:border-slate-800 p-2.5 text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2">
+                  <Share className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0 mt-0.5" />
+                  <span>
+                    {isIosSafari ? (
+                      <>
+                        Di Safari iPhone/iPad: ketuk tombol <strong>Bagikan</strong> lalu pilih{' '}
+                        <strong>Tambah ke Layar Utama</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Di Chrome/Edge: buka menu <strong>⋮</strong> di pojok kanan atas lalu pilih{' '}
+                        <strong>Instal aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>.
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={onToggleDark}

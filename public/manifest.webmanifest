@@ -1,0 +1,22 @@
+{
+  "name": "MaRide Antar Jemput",
+  "short_name": "MaRide",
+  "description": "Antar jemput motor & mobil, pesan makanan, jastip kebutuhan kos, dan bantuan motor.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#013880",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
