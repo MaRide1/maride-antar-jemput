@@ -23,7 +23,7 @@ import {
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import { WA_ADMIN_1 } from '../lib/constants';
 import { db } from '../lib/firebase';
-import type { DriverRecord, TabName } from '../types';
+import type { DriverRecord, PartnerSkill, TabName } from '../types';
 
 interface AkunScreenProps {
   user: User | null;
@@ -44,6 +44,43 @@ interface AkunScreenProps {
 
 const INPUT_CLASS =
   'w-full min-h-[42px] px-3 rounded-lg bg-slate-50 dark:bg-[#090d16] border border-slate-200 dark:border-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#013880] dark:focus:border-[#EAA32A]';
+
+const SKILL_OPTIONS: { id: PartnerSkill; label: string; desc: string }[] = [
+  {
+    id: 'driver_motor',
+    label: 'Driver Motor',
+    desc: 'Ojek Motor, Antar Makanan & Jastip',
+  },
+  {
+    id: 'driver_mobil',
+    label: 'Driver Mobil',
+    desc: 'Anjem Mobil',
+  },
+  {
+    id: 'service_motor',
+    label: 'Servis Motor',
+    desc: 'Mekanik servis motor panggilan',
+  },
+  {
+    id: 'service_hp',
+    label: 'Service HP',
+    desc: 'Teknisi LCD, baterai & software HP',
+  },
+  {
+    id: 'open_trip',
+    label: 'Partner Open Trip',
+    desc: 'Kelola & buat paket wisata / pendakian',
+  },
+];
+
+function deriveVehicleFromSkills(skills: PartnerSkill[]): DriverRecord['vehicle'] {
+  const hasMotor = skills.includes('driver_motor');
+  const hasMobil = skills.includes('driver_mobil');
+  if (hasMotor && hasMobil) return 'Motor & Mobil';
+  if (hasMobil) return 'Mobil';
+  if (hasMotor) return 'Motor';
+  return 'Teknisi';
+}
 
 export function AkunScreen({
   user,
@@ -74,8 +111,9 @@ export function AkunScreen({
   const [fullName, setFullName] = useState(user?.displayName || localName || '');
   const [birthDate, setBirthDate] = useState('');
   const [phone, setPhone] = useState(localPhone || '');
-  const [vehicle, setVehicle] = useState<DriverRecord['vehicle']>('Motor');
+  const [skills, setSkills] = useState<PartnerSkill[]>(['driver_motor']);
   const [vehicleDetail, setVehicleDetail] = useState('');
+  const [skillError, setSkillError] = useState('');
 
   const handleInstallClick = async () => {
     const result = await promptInstall();
@@ -91,12 +129,30 @@ export function AkunScreen({
     }
     setFullName((prev) => prev || user.displayName || localName || '');
     setPhone((prev) => prev || localPhone || '');
+    setSkillError('');
     setApplyOpen(true);
+  };
+
+  const toggleSkill = (id: PartnerSkill) => {
+    setSkillError('');
+    setSkills((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || submitting) return;
+
+    if (skills.length === 0) {
+      setSkillError('Pilih minimal 1 keahlian / peran partner.');
+      return;
+    }
+
+    const vehicle = deriveVehicleFromSkills(skills);
+    const skillLabels = SKILL_OPTIONS.filter((opt) => skills.includes(opt.id))
+      .map((opt) => opt.label)
+      .join(', ');
 
     setSubmitting(true);
     try {
@@ -107,6 +163,7 @@ export function AkunScreen({
         birthDate,
         phone: phone.trim(),
         vehicle,
+        skills,
         vehicleDetail: vehicleDetail.trim(),
         status: 'PENDING',
         createdAtMs: Date.now(),
@@ -124,7 +181,8 @@ export function AkunScreen({
       `Nama Lengkap: ${fullName.trim()}`,
       `Tanggal Lahir: ${birthDate}`,
       `No. WhatsApp: ${phone.trim()}`,
-      `Jenis Kendaraan / Keahlian: ${vehicle}`,
+      `Keahlian / Peran: ${skillLabels}`,
+      `Kategori Kendaraan: ${vehicle}`,
       `Detail / Plat Nomor: ${vehicleDetail.trim()}`,
       `Email Google: ${user.email || '-'}`,
       `UID Firebase: ${user.uid}`,
@@ -387,7 +445,7 @@ export function AkunScreen({
             Kemitraan
           </h2>
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden">
-            {(isAdmin || isDriver) ? (
+            {isAdmin || isDriver ? (
               <button
                 type="button"
                 onClick={() => onGoTab('driver')}
@@ -401,7 +459,7 @@ export function AkunScreen({
                   <div className="text-xs text-slate-500 dark:text-slate-400">
                     {isAdmin
                       ? 'Kelola order, komisi 15%, & daftar partner'
-                      : 'Lihat & proses orderan masuk'}
+                      : 'Lihat & proses orderan sesuai keahlian'}
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -448,7 +506,7 @@ export function AkunScreen({
                   Daftar sebagai Partner
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Tersimpan di Firestore &amp; diteruskan ke WA Admin.
+                  Pilih keahlian agar orderan yang masuk sesuai bidangmu.
                 </p>
               </div>
               <button
@@ -505,19 +563,44 @@ export function AkunScreen({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Jenis Kendaraan / Keahlian
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                  Pilih Peran / Keahlian (boleh lebih dari 1)
                 </label>
-                <select
-                  value={vehicle}
-                  onChange={(e) => setVehicle(e.target.value as DriverRecord['vehicle'])}
-                  className={INPUT_CLASS}
-                >
-                  <option value="Motor">Motor</option>
-                  <option value="Mobil">Mobil</option>
-                  <option value="Motor & Mobil">Motor &amp; Mobil</option>
-                  <option value="Teknisi">Teknisi (Motor / HP)</option>
-                </select>
+                <div className="space-y-1.5">
+                  {SKILL_OPTIONS.map((opt) => {
+                    const checked = skills.includes(opt.id);
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-[#013880]/5 border-[#013880]/40 dark:bg-[#EAA32A]/10 dark:border-[#EAA32A]/50'
+                            : 'bg-slate-50 border-slate-200 dark:bg-[#090d16] dark:border-slate-800'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSkill(opt.id)}
+                          className="mt-0.5 accent-[#013880] dark:accent-[#EAA32A]"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {opt.label}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {opt.desc}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+                {skillError && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">
+                    {skillError}
+                  </p>
+                )}
               </div>
 
               <div>

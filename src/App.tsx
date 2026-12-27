@@ -61,6 +61,7 @@ import type {
   OpenTripRecord,
   OrderRecord,
   OrderStage,
+  PartnerSkill,
   ReviewRecord,
   ServiceId,
   TabName,
@@ -147,6 +148,7 @@ function MainApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
+  const [driverSkills, setDriverSkills] = useState<PartnerSkill[]>([]);
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -231,6 +233,10 @@ function MainApp() {
     return Boolean(user && !user.isAnonymous && isAdminEmail(user.email));
   }, [user]);
 
+  const canManageTrips = useMemo(() => {
+    return isAdmin || (isDriver && driverSkills.includes('open_trip'));
+  }, [isAdmin, isDriver, driverSkills]);
+
   const sendOrderChatNotice = useCallback(
     async (order: OrderRecord, text: string) => {
       if (!user || order.source !== 'cloud') return;
@@ -273,12 +279,23 @@ function MainApp() {
       if (nextUser && !nextUser.isAnonymous) {
         try {
           const driverSnap = await getDoc(doc(db, 'drivers', nextUser.uid));
-          setIsDriver(Boolean(driverSnap.exists() && driverSnap.data()?.active === true));
+          if (driverSnap.exists() && driverSnap.data()?.active === true) {
+            const data = driverSnap.data();
+            setIsDriver(true);
+            setDriverSkills(
+              Array.isArray(data?.skills) ? (data.skills as PartnerSkill[]) : []
+            );
+          } else {
+            setIsDriver(false);
+            setDriverSkills([]);
+          }
         } catch {
           setIsDriver(false);
+          setDriverSkills([]);
         }
       } else {
         setIsDriver(false);
+        setDriverSkills([]);
       }
       setAuthReady(true);
     });
@@ -525,6 +542,9 @@ function MainApp() {
             email: String(data.email || ''),
             vehicle: (data.vehicle as DriverRecord['vehicle']) || 'Motor',
             active: Boolean(data.active),
+            skills: Array.isArray(data.skills)
+              ? (data.skills as PartnerSkill[])
+              : undefined,
             createdAtMs: created instanceof Timestamp ? created.toMillis() : Date.now(),
           };
         });
@@ -561,6 +581,9 @@ function MainApp() {
               vehicleDetail: String(data.vehicleDetail || ''),
               simUrl: String(data.simUrl || ''),
               stnkUrl: String(data.stnkUrl || ''),
+              skills: Array.isArray(data.skills)
+                ? (data.skills as PartnerSkill[])
+                : undefined,
               status: (data.status as DriverApplicationRecord['status']) || 'PENDING',
               createdAtMs: created instanceof Timestamp ? created.toMillis() : Date.now(),
             };
@@ -631,8 +654,8 @@ function MainApp() {
     imageUrl?: string;
     partnerName: string;
   }): Promise<boolean> => {
-    if (!user || (!isAdmin && !isDriver)) {
-      showToast('Hanya partner aktif yang bisa menambah menu trip.');
+    if (!user || !canManageTrips) {
+      showToast('Hanya admin atau partner Open Trip yang bisa menambah menu trip.');
       return false;
     }
     try {
@@ -664,8 +687,8 @@ function MainApp() {
       partnerName: string;
     }
   ): Promise<boolean> => {
-    if (!user || (!isAdmin && !isDriver)) {
-      showToast('Hanya partner aktif yang bisa mengedit menu trip.');
+    if (!user || !canManageTrips) {
+      showToast('Hanya admin atau partner Open Trip yang bisa mengedit menu trip.');
       return false;
     }
     try {
@@ -715,6 +738,7 @@ function MainApp() {
   const handleSignOut = async () => {
     await signOutAccount();
     setIsDriver(false);
+    setDriverSkills([]);
     showToast('Berhasil keluar akun');
   };
 
@@ -909,26 +933,35 @@ function MainApp() {
     email: string;
     vehicle: DriverRecord['vehicle'];
     active: boolean;
+    skills?: PartnerSkill[];
   }) => {
     try {
       const ref = doc(db, 'drivers', driver.uid);
       const snap = await getDoc(ref);
+      const payload: Record<string, unknown> = {
+        name: driver.name.slice(0, 80),
+        email: driver.email.slice(0, 120),
+        vehicle: driver.vehicle,
+        active: driver.active,
+      };
+      if (Array.isArray(driver.skills)) {
+        payload.skills = driver.skills;
+      }
       if (snap.exists()) {
-        await updateDoc(ref, {
-          name: driver.name.slice(0, 80),
-          email: driver.email.slice(0, 120),
-          vehicle: driver.vehicle,
-          active: driver.active,
-        });
+        await updateDoc(ref, payload);
       } else {
         await setDoc(ref, {
           uid: driver.uid,
-          name: driver.name.slice(0, 80),
-          email: driver.email.slice(0, 120),
-          vehicle: driver.vehicle,
-          active: driver.active,
+          ...payload,
+          skills: driver.skills ?? [],
           createdAt: serverTimestamp(),
         });
+      }
+      if (user && driver.uid === user.uid) {
+        setIsDriver(driver.active);
+        if (Array.isArray(driver.skills)) {
+          setDriverSkills(driver.skills);
+        }
       }
       showToast(`Partner ${driver.name} disimpan`);
     } catch (err) {
@@ -943,6 +976,7 @@ function MainApp() {
       email: app.email,
       vehicle: app.vehicle,
       active: true,
+      skills: app.skills ?? [],
     });
     try {
       await updateDoc(doc(db, 'driver_applications', app.uid), {
@@ -1157,7 +1191,7 @@ function MainApp() {
             <OpenTripScreen
               user={user}
               isAdmin={isAdmin}
-              isDriver={isDriver}
+              canManageTrips={canManageTrips}
               trips={openTrips}
               onBack={() => goTab('home')}
               onSelectTripOrder={handleSelectTripOrder}

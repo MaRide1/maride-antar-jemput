@@ -16,7 +16,7 @@ import type { OpenTripRecord, ServiceId } from '../types';
 interface OpenTripScreenProps {
   user: User | null;
   isAdmin: boolean;
-  isDriver: boolean;
+  canManageTrips: boolean;
   trips: OpenTripRecord[];
   onBack: () => void;
   onSelectTripOrder: (
@@ -59,10 +59,10 @@ const STARTER_TRIPS: OpenTripRecord[] = [
     priceRaw: 0,
     quota: 10,
     description:
-      'Trip tektok santai ke Bukit Lincing (kawasan Gunung Arjuno). Cocok untuk pemula maupun yang ingin olahraga pagi menikmati sunrise. Foto, harga, dan rincian fasilitas bisa diubah langsung oleh partner.',
+      'Trip tektok santai ke Bukit Lincing (kawasan Gunung Arjuno). Cocok untuk pemula maupun yang ingin olahraga pagi menikmati sunrise. Foto, harga, dan rincian fasilitas bisa diubah langsung oleh partner trip atau admin.',
     imageUrl: '',
     partnerUid: '',
-    partnerName: 'Partner MaRide',
+    partnerName: 'Partner Trip MaRide',
     active: true,
     createdAtMs: 0,
   },
@@ -74,7 +74,7 @@ const INPUT_CLASS =
 export function OpenTripScreen({
   user,
   isAdmin,
-  isDriver,
+  canManageTrips,
   trips,
   onBack,
   onSelectTripOrder,
@@ -83,8 +83,6 @@ export function OpenTripScreen({
   onToggleTripActive,
   onDeleteTrip,
 }: OpenTripScreenProps) {
-  const canManageTrips = Boolean(user && (isAdmin || isDriver));
-
   const [showForm, setShowForm] = useState(false);
   const [editingTripId, setEditingTripId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -122,6 +120,7 @@ export function OpenTripScreen({
   };
 
   const handleStartEdit = (trip: OpenTripRecord) => {
+    if (!canManageTrips) return;
     setEditingTripId(trip.id);
     setTitle(trip.title);
     setDestination(trip.destination);
@@ -129,7 +128,7 @@ export function OpenTripScreen({
     setPriceRaw(trip.priceRaw > 0 ? String(trip.priceRaw) : '');
     setQuota(String(trip.quota || 10));
     setImageUrl(trip.imageUrl || '');
-    setPartnerName(trip.partnerName || user?.displayName || 'Partner MaRide');
+    setPartnerName(trip.partnerName || user?.displayName || 'Partner Trip MaRide');
     setDescription(trip.description || '');
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -149,7 +148,7 @@ export function OpenTripScreen({
       description: description.trim(),
       imageUrl: imageUrl.trim(),
       partnerName:
-        (partnerName || user?.displayName || 'Partner MaRide').trim().slice(0, 60),
+        (partnerName || user?.displayName || 'Partner Trip MaRide').trim().slice(0, 60),
     };
 
     setSubmitting(true);
@@ -171,24 +170,24 @@ export function OpenTripScreen({
 
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#c2410c] via-[#ea580c] to-[#f97316] text-white px-5 sm:px-7 py-6 rounded-b-3xl lg:rounded-2xl lg:mx-6 lg:mt-6 border border-transparent lg:border-slate-200/20 flex flex-wrap items-center justify-between gap-3">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#013880] to-[#0a2540] text-white px-5 sm:px-7 py-6 rounded-b-3xl lg:rounded-2xl lg:mx-6 lg:mt-6 border border-slate-200/15 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             aria-label="Kembali"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase text-orange-100">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase text-[#EAA32A]">
               <Compass className="w-3.5 h-3.5" />
               Paket Wisata &amp; Rombongan
             </p>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight">Open Trip</h1>
-            <p className="text-xs text-orange-50/90">
-              Pilih tujuan trip yang diisi langsung oleh partner MaRide
+            <p className="text-xs text-slate-200/90">
+              Jadwal perjalanan dan pendakian bersama partner resmi MaRide
             </p>
           </div>
         </div>
@@ -197,7 +196,7 @@ export function OpenTripScreen({
           <button
             type="button"
             onClick={handleOpenCreate}
-            className="h-10 px-4 rounded-xl bg-white text-[#c2410c] hover:bg-orange-50 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+            className="h-10 px-4 rounded-xl bg-[#EAA32A] text-[#0f172a] hover:bg-[#f5b642] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
           >
             <Plus className="w-4 h-4" />
             {showForm && !editingTripId ? 'Tutup Form' : 'Isi Menu Trip'}
@@ -209,7 +208,7 @@ export function OpenTripScreen({
         {canManageTrips && showForm && (
           <form
             onSubmit={handleSubmit}
-            className="bg-white dark:bg-[#111827] rounded-2xl p-5 border border-orange-200 dark:border-orange-800/70 space-y-3"
+            className="bg-white dark:bg-[#111827] rounded-2xl p-5 border border-slate-200 dark:border-slate-700 space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -217,7 +216,7 @@ export function OpenTripScreen({
                   ? editingTripId.startsWith('starter-')
                     ? 'Sesuaikan & Simpan Menu Awal Trip'
                     : 'Edit Menu Open Trip'
-                  : 'Tambah Menu Open Trip (Partner)'}
+                  : 'Tambah Menu Open Trip'}
               </h2>
               <button
                 type="button"
@@ -299,7 +298,7 @@ export function OpenTripScreen({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Fasilitas, meeting point, perlengkapan, dan catatan trip..."
+              placeholder="Fasilitas, meeting point, DP slot, perlengkapan, dan catatan trip..."
               className="w-full p-3 rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40"
             />
 
@@ -321,7 +320,7 @@ export function OpenTripScreen({
           {visibleTrips.map((trip) => {
             const isStarter = trip.id.startsWith('starter-');
             const isOwner = Boolean(
-              user && (isAdmin || isStarter || trip.partnerUid === user.uid)
+              canManageTrips && (isAdmin || isStarter || trip.partnerUid === user?.uid)
             );
             return (
               <article
@@ -338,8 +337,8 @@ export function OpenTripScreen({
                       />
                     </div>
                   ) : (
-                    <div className="h-32 w-full bg-gradient-to-br from-orange-100 via-amber-50 to-sky-100 dark:from-orange-950/50 dark:via-slate-900 dark:to-blue-950/40 flex flex-col items-center justify-center gap-1.5 text-orange-700/80 dark:text-orange-300/80">
-                      <Compass className="w-7 h-7" />
+                    <div className="h-32 w-full bg-slate-100 dark:bg-slate-800/80 flex flex-col items-center justify-center gap-1.5 text-slate-500 dark:text-slate-400">
+                      <Compass className="w-7 h-7 text-[#013880] dark:text-[#EAA32A]" />
                       <span className="text-[11px] font-semibold">
                         Foto trip belum ditambahkan
                       </span>
@@ -353,8 +352,8 @@ export function OpenTripScreen({
                           <h2 className="text-base font-bold text-slate-900 dark:text-white">
                             {trip.title}
                           </h2>
-                          {isStarter && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/50 dark:text-[#EAA32A] dark:border-amber-800/70">
+                          {isStarter && canManageTrips && (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-[#013880] border border-slate-200 dark:bg-slate-800 dark:text-[#EAA32A] dark:border-slate-700">
                               Draft Awal
                             </span>
                           )}
@@ -383,7 +382,7 @@ export function OpenTripScreen({
 
                     <div className="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-300">
                       <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-orange-600" />
+                        <MapPin className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A]" />
                         {trip.destination}
                       </span>
                       <span className="inline-flex items-center gap-1">
@@ -391,7 +390,7 @@ export function OpenTripScreen({
                         {trip.departureDate}
                       </span>
                       <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Users className="w-3.5 h-3.5 text-emerald-600" />
+                        <Users className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                         Kuota {trip.quota}
                       </span>
                     </div>
