@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { MessageCircle, Send, Shield, X } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { playChime, sendBrowserNotification } from '../lib/sfx';
 import type { OrderChatRole, OrderMessageRecord, OrderRecord } from '../types';
 
 interface OrderChatModalProps {
@@ -24,6 +25,23 @@ interface OrderChatModalProps {
   onClose: () => void;
   onToast: (msg: string) => void;
 }
+
+const QUICK_REPLIES: Record<OrderChatRole, string[]> = {
+  buyer: [
+    'Saya sudah di titik jemput.',
+    'Boleh tunggu 2 menit ya?',
+    'Paket/barang sudah siap.',
+  ],
+  driver: [
+    'Saya sudah sampai titik jemput.',
+    'Sedang dalam perjalanan.',
+    'Mohon konfirmasi patokan lokasi.',
+  ],
+  admin: [
+    'Admin memantau pesanan ini.',
+    'Silakan koordinasi di room ini ya.',
+  ],
+};
 
 function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString('id-ID', {
@@ -46,7 +64,11 @@ export function OrderChatModal({
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const initializedRef = useRef(false);
+  const seenIdsRef = useRef<Set<string>>(new Set());
 
   const senderRole: OrderChatRole = isAdmin
     ? 'admin'
@@ -57,10 +79,17 @@ export function OrderChatModal({
   useEffect(() => {
     if (!open || !order || order.source === 'local') {
       setMessages([]);
+      setChatError(null);
+      initializedRef.current = false;
+      seenIdsRef.current.clear();
       return;
     }
 
     setLoading(true);
+    setChatError(null);
+    initializedRef.current = false;
+    seenIdsRef.current.clear();
+
     const messagesRef = collection(db, 'orders', order.orderId, 'messages');
     const q = query(messagesRef, orderBy('createdAt', 'asc'), limit(100));
 
@@ -80,17 +109,38 @@ export function OrderChatModal({
             createdAtMs: created instanceof Timestamp ? created.toMillis() : Date.now(),
           };
         });
+
+        if (!initializedRef.current) {
+          initializedRef.current = true;
+          seenIdsRef.current = new Set(next.map((m) => m.id));
+        } else {
+          const incomingNew = next.filter(
+            (m) => !seenIdsRef.current.has(m.id) && m.senderUid !== user?.uid
+          );
+          if (incomingNew.length > 0) {
+            const latest = incomingNew[incomingNew.length - 1];
+            playChime('diambil');
+            sendBrowserNotification(
+              `Chat Order ${order.orderId}`,
+              `${latest.senderName}: ${latest.text}`
+            );
+            onToast(`Pesan baru dari ${latest.senderName}`);
+          }
+          seenIdsRef.current = new Set(next.map((m) => m.id));
+        }
+
         setMessages(next);
         setLoading(false);
       },
       (err) => {
         setLoading(false);
+        setChatError('Gagal memuat room chat. Periksa izin Firestore Rules.');
         handleFirestoreError(err, OperationType.LIST, `orders/${order.orderId}/messages`);
       }
     );
 
     return unsub;
-  }, [open, order]);
+  }, [open, order, user?.uid, onToast]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,6 +166,7 @@ export function OrderChatModal({
         : (order.customerName || 'Pelanggan').slice(0, 60);
 
     setSending(true);
+    setChatError(null);
     try {
       await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
         orderId: order.orderId,
@@ -127,6 +178,7 @@ export function OrderChatModal({
       });
       setDraft('');
     } catch (err) {
+      setChatError('Pesan gagal terkirim. Periksa izin room chat.');
       onToast('Gagal mengirim pesan. Periksa izin room chat.');
       handleFirestoreError(err, OperationType.CREATE, `orders/${order.orderId}/messages`);
     } finally {
@@ -168,6 +220,13 @@ export function OrderChatModal({
           <Shield className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
           <span>Nomor WA disembunyikan demi privasi. Koordinasi jemput/antar cukup di room ini.</span>
         </div>
+
+        {/* Inline Error Banner */}
+        {chatError && (
+          <div className="px-4 py-2 bg-rose-50 dark:bg-rose-950/50 border-b border-rose-200 dark:border-rose-800/70 text-[11px] font-semibold text-rose-700 dark:text-rose-300 shrink-0">
+            {chatError}
+          </div>
+        )}
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 bg-[#f2f5fa] dark:bg-[#0b101b]">
@@ -221,10 +280,26 @@ export function OrderChatModal({
           <div ref={bottomRef} />
         </div>
 
+        {/* Quick Replies */}
+        {canChat && (
+          <div className="px-3 pt-2 bg-white dark:bg-[#0f172a] border-t border-slate-200/70 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+            {QUICK_REPLIES[senderRole].map((reply) => (
+              <button
+                key={reply}
+                type="button"
+                onClick={() => setDraft(reply)}
+                className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                {reply}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Composer */}
         <form
           onSubmit={handleSend}
-          className="p-3 bg-white dark:bg-[#0f172a] border-t border-slate-200 dark:border-slate-800 flex items-center gap-2 shrink-0"
+          className="p-3 bg-white dark:bg-[#0f172a] flex items-center gap-2 shrink-0"
         >
           <input
             type="text"

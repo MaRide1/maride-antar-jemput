@@ -92,6 +92,22 @@ function saveLocalOrders(orders: OrderRecord[]): void {
   }
 }
 
+function hasPromptedReview(orderId: string): boolean {
+  try {
+    return sessionStorage.getItem(`maride_review_prompted_${orderId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markReviewPrompted(orderId: string): void {
+  try {
+    sessionStorage.setItem(`maride_review_prompted_${orderId}`, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function docToOrder(data: Record<string, unknown>, id: string): OrderRecord {
   const created = data.createdAt;
   const createdAtMs =
@@ -203,6 +219,30 @@ function MainApp() {
     return Boolean(user && !user.isAnonymous && isAdminEmail(user.email));
   }, [user]);
 
+  const sendOrderChatNotice = useCallback(
+    async (order: OrderRecord, text: string) => {
+      if (!user || order.source !== 'cloud') return;
+      const role = isAdmin ? 'admin' : 'driver';
+      const senderName =
+        (order.driverName && order.driverName !== '-' ? order.driverName : '') ||
+        user.displayName ||
+        (isAdmin ? 'Admin MaRide' : 'Driver MaRide');
+      try {
+        await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
+          orderId: order.orderId,
+          senderUid: user.uid,
+          senderRole: role,
+          senderName: senderName.slice(0, 60),
+          text: text.slice(0, 500),
+          createdAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.warn('Auto chat notice skipped:', err);
+      }
+    },
+    [user, isAdmin]
+  );
+
   // Apply dark class to <html>
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -285,7 +325,7 @@ function MainApp() {
           .map((d) => docToOrder(d.data() as Record<string, unknown>, d.id))
           .sort((a, b) => b.createdAtMs - a.createdAtMs);
 
-        // Notify on stage changes
+        // Notify on stage changes & auto-prompt review when completed
         list.forEach((order) => {
           const prev = prevStageRef.current[order.orderId];
           if (prev && prev !== order.stage) {
@@ -309,7 +349,16 @@ function MainApp() {
                 'Pesanan Selesai',
                 `Order ${order.orderId} selesai. Yuk beri ulasan!`
               );
-              showToast('Pesanan selesai! Terima kasih.');
+              showToast('Pesanan selesai! Yuk beri ulasan singkat.');
+              if (!hasPromptedReview(order.orderId)) {
+                markReviewPrompted(order.orderId);
+                setReviewPrefill({
+                  orderId: order.orderId,
+                  serviceName: order.serviceName,
+                });
+                setActiveTab('ulasan');
+                setReviewModalOpen(true);
+              }
             }
           }
           prevStageRef.current[order.orderId] = order.stage;
@@ -575,6 +624,16 @@ function MainApp() {
         stage: nextStage,
         updatedAt: serverTimestamp(),
       });
+      if (nextStage === 'MENUJU LOKASI') {
+        const driverLabel =
+          order.driverName && order.driverName !== '-'
+            ? order.driverName
+            : user?.displayName || 'Driver MaRide';
+        await sendOrderChatNotice(
+          order,
+          `Driver ${driverLabel} sedang menuju titik jemputmu. Siapkan diri ya!`
+        );
+      }
       showToast(`Tahap diperbarui: ${nextStage}`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `orders/${order.orderId}`);
@@ -594,6 +653,10 @@ function MainApp() {
         expireAt: buildOrderExpireAtTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      await sendOrderChatNotice(
+        order,
+        `Pesanan ${order.orderId} selesai. Terima kasih sudah pakai MaRide!`
+      );
       playChime('selesai');
       showToast(`Order ${order.orderId} selesai`);
     } catch (err) {
