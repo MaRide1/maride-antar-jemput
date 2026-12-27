@@ -44,6 +44,7 @@ interface DriverBoardScreenProps {
   }) => Promise<void>;
   onApproveApplication: (app: DriverApplicationRecord) => Promise<void>;
   onRejectApplication: (app: DriverApplicationRecord) => Promise<void>;
+  onOpenChat?: (order: OrderRecord) => void;
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -125,6 +126,7 @@ export function DriverBoardScreen({
   onSaveDriver,
   onApproveApplication,
   onRejectApplication,
+  onOpenChat,
 }: DriverBoardScreenProps) {
   const [activeTab, setActiveTab] = useState<'orders' | 'earnings' | 'history' | 'drivers'>('orders');
   const [driverNameInput, setDriverNameInput] = useState(user?.displayName || 'Driver MaRide');
@@ -341,7 +343,7 @@ export function DriverBoardScreen({
       </header>
 
       <div className="px-4 sm:px-6 mt-5 space-y-5">
-        {/* Segmented Dashboard Tabs (Terpisah: Orderan, Pendapatan, Riwayat 7 Hari) */}
+        {/* Segmented Dashboard Tabs */}
         <div
           className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
           role="tablist"
@@ -403,7 +405,7 @@ export function DriverBoardScreen({
           )}
         </div>
 
-        {/* TAB 1: ORDERAN (Antrean & Berjalan saja) */}
+        {/* TAB 1: ORDERAN */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
@@ -436,10 +438,13 @@ export function DriverBoardScreen({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {activeOrders.map((order) => {
                   const isMine = order.driverUid === user.uid || isAdmin;
-                  const phoneDigits = order.phone.replace(/\D/g, '').replace(/^0/, '62');
                   const badge = getOrderStatusBadge(order);
                   const pickupMapsUrl = order.mapsLink.match(/https:\/\/[^\s]+/)?.[0] || '';
                   const routeUrl = buildDirectionsUrl(order.pickupAddress, order.destination);
+                  const canOpenRoomChat =
+                    Boolean(onOpenChat) &&
+                    order.source === 'cloud' &&
+                    order.status !== 'BATAL';
 
                   return (
                     <article
@@ -465,7 +470,7 @@ export function DriverBoardScreen({
                         </div>
                         <div className="text-right shrink-0">
                           <div className="text-sm font-bold text-[#013880] dark:text-[#EAA32A] tabular-nums">
-                            {order.estimatedPrice}
+                            {order.estimatedPrice || 'Menunggu Tarif Admin'}
                           </div>
                           {order.driverPayout > 0 && (
                             <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
@@ -491,7 +496,8 @@ export function DriverBoardScreen({
                           <strong className="font-semibold text-slate-800 dark:text-slate-100">
                             Pemesan:
                           </strong>{' '}
-                          {order.customerName} ({order.phone})
+                          {order.customerName}
+                          {isAdmin && order.phone ? ` (${order.phone})` : ' · WA disembunyikan'}
                         </p>
                         <p>
                           <strong className="font-semibold text-slate-800 dark:text-slate-100">
@@ -624,16 +630,15 @@ export function DriverBoardScreen({
                             Lepas
                           </button>
                         )}
-                        {phoneDigits && (
-                          <a
-                            href={`https://wa.me/${phoneDigits}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="h-10 px-3 rounded-xl border border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                        {canOpenRoomChat && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenChat?.(order)}
+                            className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
-                            Chat
-                          </a>
+                            Room Chat
+                          </button>
                         )}
                         {isAdmin && (
                           <button
@@ -653,7 +658,7 @@ export function DriverBoardScreen({
           </div>
         )}
 
-        {/* TAB 2: PENDAPATAN (Hari ini vs Rekap 7 Hari) */}
+        {/* TAB 2: PENDAPATAN */}
         {activeTab === 'earnings' && (
           <div className="space-y-4">
             <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -701,7 +706,7 @@ export function DriverBoardScreen({
                   Rekap Harian 7 Hari Terakhir
                 </h2>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Data &gt; 7 hari tidak dihitung
+                  Data lebih dari 7 hari tidak dihitung
                 </span>
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -738,7 +743,7 @@ export function DriverBoardScreen({
           </div>
         )}
 
-        {/* TAB 3: RIWAYAT 7 HARI (Terpisah dari antrean & pendapatan) */}
+        {/* TAB 3: RIWAYAT 7 HARI */}
         {activeTab === 'history' && (
           <div className="space-y-4">
             <div className="rounded-2xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/60 px-4 py-3 text-xs text-slate-700 dark:text-slate-200 flex items-center gap-2.5">

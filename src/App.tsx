@@ -31,6 +31,7 @@ import { ChatScreen } from './components/ChatScreen';
 import { DriverBoardScreen } from './components/DriverBoardScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeScreen } from './components/HomeScreen';
+import { OrderChatModal } from './components/OrderChatModal';
 import { OrderModal } from './components/OrderModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SuccessModal } from './components/SuccessModal';
@@ -108,7 +109,7 @@ function docToOrder(data: Record<string, unknown>, id: string): OrderRecord {
     distanceKm: Number(data.distanceKm || 0),
     mapsLink: String(data.mapsLink || ''),
     notes: String(data.notes || ''),
-    estimatedPrice: String(data.estimatedPrice || 'Menyesuaikan Admin'),
+    estimatedPrice: String(data.estimatedPrice || 'Menunggu Tarif Admin'),
     priceRaw: Number(data.priceRaw || 0),
     adminFee: Number(data.adminFee || 0),
     driverPayout: Number(data.driverPayout || 0),
@@ -183,6 +184,9 @@ function MainApp() {
     orderId: '',
     serviceName: '',
   });
+
+  // Order Room Chat Modal
+  const [chatOrder, setChatOrder] = useState<OrderRecord | null>(null);
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -874,6 +878,7 @@ function MainApp() {
               }}
               onRepeatOrder={openOrderModal}
               onSignIn={handleSignInGoogle}
+              onOpenChat={(order) => setChatOrder(order)}
             />
           )}
           {activeTab === 'ulasan' && (
@@ -932,6 +937,7 @@ function MainApp() {
               onSaveDriver={handleSaveDriver}
               onApproveApplication={handleApproveApplication}
               onRejectApplication={handleRejectApplication}
+              onOpenChat={(order) => setChatOrder(order)}
             />
           )}
         </main>
@@ -984,6 +990,20 @@ function MainApp() {
         onClose={() => setOrderModalOpen(false)}
         onSubmitOrder={handleSubmitOrder}
         onSignInGoogle={handleSignInGoogle}
+        onToast={showToast}
+      />
+
+      {/* Order Room Chat Modal (Buyer, Driver, & Admin) */}
+      <OrderChatModal
+        open={Boolean(chatOrder)}
+        order={chatOrder}
+        user={user}
+        isAdmin={isAdmin}
+        isDriver={isDriver}
+        driverDisplayName={
+          drivers.find((d) => d.uid === user?.uid)?.name || user?.displayName || undefined
+        }
+        onClose={() => setChatOrder(null)}
         onToast={showToast}
       />
 
