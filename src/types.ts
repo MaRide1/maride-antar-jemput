@@ -1,4 +1,4 @@
-export type TabName = 'home' | 'tarif' | 'aktivitas' | 'ulasan' | 'akun' | 'chat' | 'driver';
+﻿export type TabName = 'home' | 'tarif' | 'aktivitas' | 'ulasan' | 'akun' | 'chat' | 'driver';
 
 export type OrderStatus = 'MENUNGGU DRIVER' | 'DIPICKUP' | 'SELESAI' | 'BATAL';
 
@@ -90,7 +90,10 @@ export interface ReviewRecord {
   id: string;
   authorUid: string;
   authorName: string;
+  isAnonymousAuthor?: boolean;
   rating: number;
+  tags?: string[];
+  lowRatingReasons?: string[];
   comment: string;
   orderId: string;
   serviceName: string;

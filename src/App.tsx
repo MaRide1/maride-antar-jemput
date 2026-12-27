@@ -236,7 +236,12 @@ function MainApp() {
             id: d.id,
             authorUid: String(data.authorUid || ''),
             authorName: String(data.authorName || 'Pelanggan'),
+            isAnonymousAuthor: Boolean(data.isAnonymousAuthor),
             rating: Number(data.rating || 5),
+            tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+            lowRatingReasons: Array.isArray(data.lowRatingReasons)
+              ? data.lowRatingReasons.map(String)
+              : [],
             comment: String(data.comment || ''),
             orderId: String(data.orderId || ''),
             serviceName: String(data.serviceName || ''),
@@ -407,6 +412,10 @@ function MainApp() {
     const uniqueLocal = localOrders.filter((o) => !cloudIds.has(o.orderId));
     return [...cloudOrders, ...uniqueLocal].sort((a, b) => b.createdAtMs - a.createdAtMs);
   }, [cloudOrders, localOrders]);
+
+  const completedOrders = useMemo(() => {
+    return customerOrders.filter((o) => o.stage === 'SELESAI' && o.source === 'cloud');
+  }, [customerOrders]);
 
   const activeLiveOrder = useMemo(() => {
     return customerOrders.find(
@@ -678,20 +687,38 @@ function MainApp() {
 
   const handleSubmitReview = async (data: {
     authorName: string;
+    isAnonymousAuthor: boolean;
     rating: number;
+    tags: string[];
+    lowRatingReasons: string[];
     comment: string;
     orderId: string;
     serviceName: string;
   }): Promise<boolean> => {
-    if (!user) return false;
+    let activeUser = user || auth.currentUser;
+    if (!activeUser) {
+      try {
+        const cred = await signInAnonymously(auth);
+        activeUser = cred.user;
+        setUser(cred.user);
+      } catch (err) {
+        console.warn('Anonymous sign-in gagal untuk ulasan:', err);
+        showToast('Sesi ulasan gagal dibuat. Coba muat ulang halaman.');
+        return false;
+      }
+    }
+
     try {
       await addDoc(collection(db, 'reviews'), {
-        authorUid: user.uid,
-        authorName: data.authorName,
+        authorUid: activeUser.uid,
+        authorName: data.authorName.slice(0, 60),
+        isAnonymousAuthor: Boolean(data.isAnonymousAuthor),
         rating: data.rating,
-        comment: data.comment,
-        orderId: data.orderId,
-        serviceName: data.serviceName,
+        tags: data.tags.slice(0, 6),
+        lowRatingReasons: data.lowRatingReasons.slice(0, 6),
+        comment: data.comment.slice(0, 600),
+        orderId: data.orderId.slice(0, 40),
+        serviceName: data.serviceName.slice(0, 60),
         createdAt: serverTimestamp(),
       });
       playChime('diambil');
@@ -843,6 +870,7 @@ function MainApp() {
           {activeTab === 'ulasan' && (
             <UlasanScreen
               reviews={reviews}
+              completedOrders={completedOrders}
               user={user}
               defaultName={user?.isAnonymous ? localName : user?.displayName || localName}
               reviewModalOpen={reviewModalOpen}
@@ -854,7 +882,7 @@ function MainApp() {
               }}
               onCloseReviewModal={() => setReviewModalOpen(false)}
               onSubmitReview={handleSubmitReview}
-              onSignInGoogle={handleSignInGoogle}
+              onToast={showToast}
             />
           )}
           {activeTab === 'chat' && <ChatScreen />}
