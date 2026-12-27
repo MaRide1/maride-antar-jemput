@@ -5,8 +5,29 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+// Simpan event di level module agar tidak hilang walau AkunScreen belum dibuka
+let globalDeferredPrompt: BeforeInstallPromptEvent | null = null;
+const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  listeners.forEach((fn) => fn());
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e: Event) => {
+    e.preventDefault();
+    globalDeferredPrompt = e as BeforeInstallPromptEvent;
+    notifyListeners();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    globalDeferredPrompt = null;
+    notifyListeners();
+  });
+}
+
 export function useInstallPrompt() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [, forceUpdate] = useState(0);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
 
@@ -23,40 +44,29 @@ export function useInstallPrompt() {
       setIsInstalled(standalone);
     };
 
+    const handleChange = () => forceUpdate((n) => n + 1);
+    listeners.add(handleChange);
     checkStandalone();
 
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    const handleInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    window.addEventListener('appinstalled', handleInstalled);
-    window.matchMedia('(display-mode: standalone)').addEventListener('change', checkStandalone);
+    const mq = window.matchMedia('(display-mode: standalone)');
+    mq.addEventListener('change', checkStandalone);
 
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-      window.removeEventListener('appinstalled', handleInstalled);
-      window
-        .matchMedia('(display-mode: standalone)')
-        .removeEventListener('change', checkStandalone);
+      listeners.delete(handleChange);
+      mq.removeEventListener('change', checkStandalone);
     };
   }, []);
 
   const promptInstall = async (): Promise<'accepted' | 'dismissed' | 'ios' | 'unavailable'> => {
     if (isInstalled) return 'accepted';
-    if (deferredPrompt) {
+    if (globalDeferredPrompt) {
       setIsInstalling(true);
       try {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
+        await globalDeferredPrompt.prompt();
+        const choice = await globalDeferredPrompt.userChoice;
         if (choice.outcome === 'accepted') {
-          setDeferredPrompt(null);
+          globalDeferredPrompt = null;
+          notifyListeners();
         }
         return choice.outcome;
       } finally {
@@ -68,7 +78,7 @@ export function useInstallPrompt() {
   };
 
   return {
-    canPromptInstall: Boolean(deferredPrompt),
+    canPromptInstall: Boolean(globalDeferredPrompt),
     isInstalled,
     isInstalling,
     isIosSafari,
