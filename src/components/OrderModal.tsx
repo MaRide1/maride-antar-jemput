@@ -63,6 +63,39 @@ interface OrderModalProps {
   onToast: (msg: string) => void;
 }
 
+async function triggerFileShareOrDownload(file: File, fallbackUrl: string): Promise<'shared' | 'downloaded'> {
+  const nav = navigator as Navigator & {
+    canShare?: (data: ShareData) => boolean;
+  };
+  if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({
+        files: [file],
+        title: 'QRIS MaRide',
+      });
+      return 'shared';
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw err;
+      }
+    }
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const a = document.createElement('a');
+    a.href = objectUrl || fallbackUrl;
+    a.download = file.name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return 'downloaded';
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+  }
+}
+
 export function OrderModal({
   open,
   initialService,
@@ -108,6 +141,7 @@ export function OrderModal({
   const [isSearchingJemput, setIsSearchingJemput] = useState(false);
   const [isSearchingTujuan, setIsSearchingTujuan] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDownloadingQris, setIsDownloadingQris] = useState(false);
   const [isCalculatingDist, setIsCalculatingDist] = useState(false);
 
   const jemputTimerRef = useRef<number | null>(null);
@@ -126,8 +160,8 @@ export function OrderModal({
         if (prev) URL.revokeObjectURL(prev);
         return null;
       });
-      if (defaultName && !nama) setNama(defaultName);
-      if (defaultPhone && !telp) setTelp(defaultPhone);
+      if (defaultName) setNama((prev) => prev || defaultName);
+      if (defaultPhone) setTelp((prev) => prev || defaultPhone);
       if (initialPrefill?.destination) {
         setTujuan(initialPrefill.destination);
       }
@@ -142,7 +176,7 @@ export function OrderModal({
       setTujuanSuggs([]);
     }
     wasOpenRef.current = open;
-  }, [open, initialService, initialPrefill, defaultName, defaultPhone, nama, telp]);
+  }, [open, initialService, initialPrefill, defaultName, defaultPhone]);
 
   useEffect(() => {
     return () => {
@@ -174,6 +208,8 @@ export function OrderModal({
     ? formatRupiah(priceRaw)
     : '—';
 
+  const isQrisProofReady = paymentMethod !== 'qris' || (hasPaidQris && Boolean(proofFile));
+
   const dynamicQrisValue = useMemo(() => {
     if (priceRaw <= 0) return '';
     if (!STATIC_QRIS || STATIC_QRIS.includes('TEMPEL_STRING_QRIS')) return '';
@@ -187,50 +223,73 @@ export function OrderModal({
   if (!open) return null;
 
   const handleDownloadQris = async () => {
-    const svgEl = qrisSvgWrapRef.current?.querySelector('svg');
-    if (dynamicQrisValue && svgEl) {
-      try {
+    if (isDownloadingQris) return;
+    setIsDownloadingQris(true);
+    try {
+      const svgEl = qrisSvgWrapRef.current?.querySelector('svg');
+      if (dynamicQrisValue && svgEl) {
         const serializer = new XMLSerializer();
         const svgStr = serializer.serializeToString(svgEl);
         const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(svgBlob);
+        const svgUrl = URL.createObjectURL(svgBlob);
 
-        const img = new Image();
-        img.onload = () => {
+        try {
+          const img = new Image();
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error('Gagal merender QRIS dinamis.'));
+            img.src = svgUrl;
+          });
+
           const canvas = document.createElement('canvas');
           const size = 640;
           canvas.width = size;
           canvas.height = size;
           const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, size, size);
-            ctx.drawImage(img, 32, 32, size - 64, size - 64);
-            const pngUrl = canvas.toDataURL('image/png');
-            const a = document.createElement('a');
-            a.href = pngUrl;
-            a.download = `qris-maride-${priceRaw}.png`;
-            a.click();
-            onToast('QRIS dinamis berhasil diunduh.');
-          }
-          URL.revokeObjectURL(url);
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(url);
-          onToast('Gagal mengunduh QRIS dinamis.');
-        };
-        img.src = url;
-        return;
-      } catch {
-        // fallback ke gambar statis
-      }
-    }
+          if (!ctx) throw new Error('Canvas tidak tersedia.');
 
-    const a = document.createElement('a');
-    a.href = '/qris-maride.jpg';
-    a.download = 'qris-maride.jpg';
-    a.click();
-    onToast('QRIS statis MaRide diunduh.');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, 32, 32, size - 64, size - 64);
+
+          const blob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/png')
+          );
+          if (!blob) throw new Error('Gagal membuat file PNG QRIS.');
+
+          const file = new File([blob], `qris-maride-${priceRaw}.png`, {
+            type: 'image/png',
+          });
+          const mode = await triggerFileShareOrDownload(file, canvas.toDataURL('image/png'));
+          onToast(
+            mode === 'shared'
+              ? 'Pilih "Simpan Gambar" untuk memasukkan QRIS ke galeri.'
+              : 'QRIS dinamis diunduh (cek folder Download/Galeri).'
+          );
+          return;
+        } finally {
+          URL.revokeObjectURL(svgUrl);
+        }
+      }
+
+      const response = await fetch('/qris-maride.jpg', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Gagal mengambil QRIS statis.');
+      const blob = await response.blob();
+      const file = new File([blob], 'qris-maride.jpg', {
+        type: blob.type || 'image/jpeg',
+      });
+      const mode = await triggerFileShareOrDownload(file, '/qris-maride.jpg');
+      onToast(
+        mode === 'shared'
+          ? 'Pilih "Simpan Gambar" untuk memasukkan QRIS ke galeri.'
+          : 'QRIS statis MaRide diunduh (cek folder Download/Galeri).'
+      );
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      onToast('Gagal mengunduh QRIS. Coba tekan lama gambar QRIS lalu simpan.');
+    } finally {
+      setIsDownloadingQris(false);
+    }
   };
 
   const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -410,6 +469,10 @@ export function OrderModal({
       onToast('Isi tujuan pengantaran terlebih dahulu ya.');
       return;
     }
+    if (paymentMethod === 'qris' && (!hasPaidQris || !proofFile)) {
+      onToast('Untuk pembayaran QRIS, klik "Saya sudah bayar QRIS" dan kirim bukti TF dulu.');
+      return;
+    }
 
     const noteParts: string[] = [];
     if (cleanPatokan) {
@@ -460,12 +523,8 @@ export function OrderModal({
     }
 
     const shouldAttachProof =
-      paymentMethod === 'qris' && hasPaidQris && Boolean(proofFile) && Boolean(activeUser?.uid);
+      paymentMethod === 'qris' && hasPaidQris && Boolean(proofFile);
     const nowMs = Date.now();
-
-    if (paymentMethod === 'qris' && proofFile && !activeUser?.uid) {
-      onToast('Bukti TF privat hanya tersimpan jika login Google. Pesanan tetap diproses.');
-    }
 
     const orderPayload: Omit<OrderRecord, 'createdAtMs' | 'source'> = {
       orderId,
@@ -505,9 +564,9 @@ export function OrderModal({
     try {
       await onSubmitOrder(orderPayload, waText, saveToCloud);
 
-      if (shouldAttachProof && proofFile && activeUser?.uid) {
+      if (shouldAttachProof && proofFile) {
         try {
-          await saveOrderPaymentProof(orderId, activeUser.uid, proofFile);
+          await saveOrderPaymentProof(orderId, activeUser?.uid || '', proofFile);
           onToast('Bukti transfer QRIS tersimpan privat (hanya untuk admin).');
         } catch (err) {
           console.error('Upload bukti TF gagal:', err);
@@ -1043,11 +1102,16 @@ export function OrderModal({
                   </div>
                   <button
                     type="button"
+                    disabled={isDownloadingQris}
                     onClick={() => void handleDownloadQris()}
-                    className="h-8 px-3 rounded-lg bg-[#013880] hover:bg-[#00214d] text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="h-8 px-3 rounded-lg bg-[#013880] hover:bg-[#00214d] text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    Unduh QRIS
+                    {isDownloadingQris ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    {isDownloadingQris ? 'Menyiapkan...' : 'Unduh QRIS'}
                   </button>
                 </div>
 
@@ -1088,7 +1152,7 @@ export function OrderModal({
                   <div className="pt-1 space-y-2 border-t border-slate-200/70 dark:border-slate-800">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        Bukti Transfer QRIS <span className="font-normal text-slate-400">(privat)</span>
+                        Bukti Transfer QRIS <span className="font-normal text-slate-400">(wajib sebelum pesan)</span>
                       </span>
                       {proofFile && (
                         <button
@@ -1187,12 +1251,18 @@ export function OrderModal({
             </span>
           </div>
 
+          {paymentMethod === 'qris' && !isQrisProofReady && (
+            <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 text-center">
+              Klik &ldquo;Saya sudah bayar QRIS&rdquo; dan upload bukti TF dulu untuk mengaktifkan tombol pesan.
+            </p>
+          )}
+
           {user ? (
             <button
               type="button"
-              disabled={isSubmitting}
-              onClick={() => handleSubmit(true, false)}
-              className="w-full min-h-[46px] rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-sm font-extrabold transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-2"
+              disabled={isSubmitting || !isQrisProofReady}
+              onClick={() => void handleSubmit(true, false)}
+              className="w-full min-h-[46px] rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-sm font-extrabold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
             >
               {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
               {isSubmitting ? 'Menyimpan pesanan...' : 'Pesan Sekarang'}
@@ -1201,17 +1271,17 @@ export function OrderModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={isSubmitting}
-                onClick={() => handleSubmit(true, true)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
+                disabled={isSubmitting || !isQrisProofReady}
+                onClick={() => void handleSubmit(true, true)}
+                className="min-h-[44px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Masuk Google &amp; Pesan
               </button>
               <button
                 type="button"
-                disabled={isSubmitting}
-                onClick={() => handleSubmit(true, false)}
-                className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
+                disabled={isSubmitting || !isQrisProofReady}
+                onClick={() => void handleSubmit(true, false)}
+                className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Pesan Tamu &amp; WhatsApp
               </button>
