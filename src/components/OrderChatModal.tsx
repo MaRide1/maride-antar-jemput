@@ -10,7 +10,17 @@ import {
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
-import { Camera, ImagePlus, MessageCircle, Send, Shield, X } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  Copy,
+  ImagePlus,
+  Loader2,
+  MessageCircle,
+  Send,
+  Shield,
+  X,
+} from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { playChime, sendBrowserNotification } from '../lib/sfx';
 import type { OrderChatRole, OrderMessageRecord, OrderRecord } from '../types';
@@ -113,6 +123,7 @@ export function OrderChatModal({
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
@@ -205,6 +216,14 @@ export function OrderChatModal({
 
   const canChat = Boolean(user && order.source !== 'local');
 
+  const handleCopyOrderId = () => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(order.orderId).then(() => {
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1600);
+    });
+  };
+
   const handleImagePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -275,22 +294,43 @@ export function OrderChatModal({
       aria-modal="true"
       aria-label={`Room chat order ${order.orderId}`}
     >
-      <div className="w-full sm:max-w-lg h-[82dvh] sm:h-[600px] bg-white dark:bg-[#0f172a] rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden shadow-2xl">
-        {/* Header */}
-        <header className="px-4 py-3.5 bg-[#013880] text-white flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-sm font-bold truncate">
-              <MessageCircle className="w-4 h-4 text-[#EAA32A] shrink-0" />
-              <span className="truncate">Room Chat · {order.orderId}</span>
+      <div className="w-full sm:max-w-lg h-[84dvh] sm:h-[620px] bg-white dark:bg-[#0f172a] rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden shadow-2xl">
+        {/* Header Dispatch */}
+        <header className="relative overflow-hidden px-4 py-3.5 bg-[#013880] text-white flex items-center justify-between gap-3 shrink-0">
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#012a63] via-[#013880] to-[#001a3d]"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#EAA32A]">
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                Room Chat
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyOrderId}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 text-[11px] font-mono tabular-nums cursor-pointer transition-colors"
+                title="Salin ID Order"
+              >
+                {copiedId ? (
+                  <Check className="w-3 h-3 text-emerald-300" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                {order.orderId}
+              </button>
             </div>
-            <p className="text-[11px] text-blue-100/90 truncate">
-              {order.serviceName} · Driver: {order.driverName || 'Menunggu'}
+            <div className="text-sm font-bold truncate mt-0.5">{order.serviceName}</div>
+            <p className="text-[11px] text-blue-100/85 truncate">
+              {order.driverName && order.driverName !== '-' ? `Partner: ${order.driverName}` : 'Menunggu partner'} ·{' '}
+              {order.pickupAddress}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+            className="relative z-10 w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 border border-white/15 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             aria-label="Tutup room chat"
           >
             <X className="w-4 h-4" />
@@ -300,7 +340,7 @@ export function OrderChatModal({
         {/* Privacy Notice */}
         <div className="px-4 py-2 bg-blue-50/90 dark:bg-blue-950/30 border-b border-blue-200/70 dark:border-blue-900/60 text-[11px] text-slate-700 dark:text-slate-300 flex items-center gap-2 shrink-0">
           <Shield className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-          <span>Nomor WA disembunyikan. Foto nota jastip bisa dikirim lewat galeri atau kamera.</span>
+          <span>Nomor WA disembunyikan. Foto nota jastip otomatis dikompresi saat dikirim.</span>
         </div>
 
         {/* Inline Error Banner */}
@@ -311,7 +351,7 @@ export function OrderChatModal({
         )}
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 bg-[#f2f5fa] dark:bg-[#0b101b]">
+        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 bg-[#f2f5fa] dark:bg-[#0b101b]">
           {order.source === 'local' ? (
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
               Room chat hanya tersedia untuk pesanan yang tersimpan di server.
@@ -331,23 +371,29 @@ export function OrderChatModal({
                 msg.senderRole === 'admin'
                   ? 'Admin'
                   : msg.senderRole === 'driver'
-                  ? 'Driver'
+                  ? 'Partner'
                   : 'Buyer';
+              const roleStyle =
+                msg.senderRole === 'admin'
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-[#EAA32A]'
+                  : msg.senderRole === 'driver'
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'bg-blue-100 text-[#013880] dark:bg-blue-950/60 dark:text-blue-200';
 
               return (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
                 >
-                  <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mb-0.5 px-1">
+                  <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mb-1 px-1">
                     <span className="font-semibold">{msg.senderName}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-[9px] font-bold">
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${roleStyle}`}>
                       {roleBadge}
                     </span>
                     <span className="tabular-nums">{formatTime(msg.createdAtMs)}</span>
                   </div>
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed break-words space-y-1.5 ${
+                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed break-words space-y-1.5 ${
                       mine
                         ? 'bg-[#013880] text-white rounded-br-sm'
                         : 'bg-white dark:bg-[#111827] text-slate-800 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 rounded-bl-sm'
@@ -377,13 +423,13 @@ export function OrderChatModal({
 
         {/* Quick Replies */}
         {canChat && (
-          <div className="px-3 pt-2 bg-white dark:bg-[#0f172a] border-t border-slate-200/70 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          <div className="px-3 pt-2.5 bg-white dark:bg-[#0f172a] border-t border-slate-200/70 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
             {QUICK_REPLIES[senderRole].map((reply) => (
               <button
                 key={reply}
                 type="button"
                 onClick={() => setDraft(reply)}
-                className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="h-7 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/70 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
                 {reply}
               </button>
@@ -393,7 +439,7 @@ export function OrderChatModal({
 
         {/* Image Preview Before Send */}
         {imageDraft && (
-          <div className="px-3 pt-2 bg-white dark:bg-[#0f172a] flex items-center gap-2.5 shrink-0">
+          <div className="px-3 pt-2.5 bg-white dark:bg-[#0f172a] flex items-center gap-2.5 shrink-0">
             <img
               src={imageDraft}
               alt="Preview nota"
@@ -442,7 +488,7 @@ export function OrderChatModal({
             type="button"
             disabled={!canChat || sending}
             onClick={() => galleryInputRef.current?.click()}
-            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             aria-label="Upload gambar nota dari galeri"
             title="Upload gambar"
           >
@@ -453,7 +499,7 @@ export function OrderChatModal({
             type="button"
             disabled={!canChat || sending}
             onClick={() => cameraInputRef.current?.click()}
-            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             aria-label="Ambil foto nota dengan kamera"
             title="Gunakan kamera"
           >
@@ -476,10 +522,14 @@ export function OrderChatModal({
           <button
             type="submit"
             disabled={!canChat || sending || (!draft.trim() && !imageDraft)}
-            className="h-10 px-3.5 rounded-xl bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+            className="h-10 px-3.5 rounded-xl bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
           >
-            <Send className="w-3.5 h-3.5" />
-            Kirim
+            {sending ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Send className="w-3.5 h-3.5" />
+            )}
+            {sending ? 'Kirim...' : 'Kirim'}
           </button>
         </form>
       </div>

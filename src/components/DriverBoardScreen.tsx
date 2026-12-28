@@ -3,9 +3,10 @@ import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
   CalendarClock,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
-  MapPin,
   MessageCircle,
   Navigation,
   Power,
@@ -283,14 +284,19 @@ export function DriverBoardScreen({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [driverNameInput, setDriverNameInput] = useState(user?.displayName || 'Partner MaRide');
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Order filters & desktop split inspector
   const [orderFilter, setOrderFilter] = useState<'all' | 'incoming' | 'mine' | PartnerSkill>('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
+  // History filter
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'SELESAI' | 'BATAL'>('all');
+
   // Admin partner directory filter & confirm suspend
   const [partnerFilter, setPartnerFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [partnerSearch, setPartnerSearch] = useState('');
   const [confirmToggleUid, setConfirmToggleUid] = useState<string | null>(null);
 
   // Admin add driver form
@@ -305,6 +311,16 @@ export function DriverBoardScreen({
   const nowMs = Date.now();
   const cutoff7dMs = nowMs - SEVEN_DAYS_MS;
   const todayKey = getDayKey(nowMs);
+
+  const copyText = (key: string, value: string) => {
+    if (!value || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1600);
+    });
+  };
 
   const currentDriverRecord = useMemo(
     () => drivers.find((d) => d.uid === user?.uid),
@@ -396,7 +412,10 @@ export function DriverBoardScreen({
   }, [filteredActiveOrders, selectedOrderId]);
 
   const selectedOrder = useMemo(
-    () => filteredActiveOrders.find((o) => o.orderId === selectedOrderId) ?? filteredActiveOrders[0] ?? null,
+    () =>
+      filteredActiveOrders.find((o) => o.orderId === selectedOrderId) ??
+      filteredActiveOrders[0] ??
+      null,
     [filteredActiveOrders, selectedOrderId]
   );
 
@@ -411,6 +430,11 @@ export function DriverBoardScreen({
         .sort((a, b) => b.createdAtMs - a.createdAtMs),
     [scopedOrders, cutoff7dMs]
   );
+
+  const filteredHistoryOrders = useMemo(() => {
+    if (historyFilter === 'all') return history7dOrders;
+    return history7dOrders.filter((o) => o.status === historyFilter);
+  }, [history7dOrders, historyFilter]);
 
   const earningsSummary = useMemo(() => {
     const completed7d = history7dOrders.filter((o) => o.status === 'SELESAI');
@@ -459,10 +483,17 @@ export function DriverBoardScreen({
   }, [history7dOrders, activeOrders, todayKey, nowMs]);
 
   const filteredDrivers = useMemo(() => {
-    if (partnerFilter === 'active') return drivers.filter((d) => d.active);
-    if (partnerFilter === 'inactive') return drivers.filter((d) => !d.active);
-    return drivers;
-  }, [drivers, partnerFilter]);
+    const q = partnerSearch.trim().toLowerCase();
+    return drivers.filter((d) => {
+      if (partnerFilter === 'active' && !d.active) return false;
+      if (partnerFilter === 'inactive' && d.active) return false;
+      if (q) {
+        const hay = `${d.name} ${d.email} ${d.uid}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [drivers, partnerFilter, partnerSearch]);
 
   const toggleNewSkill = (skill: PartnerSkill) => {
     setNewSkills((prev) =>
@@ -537,18 +568,36 @@ export function DriverBoardScreen({
                 {order.serviceName}
               </h2>
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap ${badge.className}`}
+                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${badge.className}`}
               >
                 {badge.label}
               </span>
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-1">
-              {order.orderId}
-              {order.driverName && order.driverName !== '-' ? ` · ${order.driverName}` : ''}
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-1 flex-wrap">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  copyText(`order_${order.orderId}`, order.orderId);
+                }}
+                className="inline-flex items-center gap-1 font-mono text-[11px] hover:text-[#013880] dark:hover:text-[#EAA32A] cursor-pointer"
+                title="Salin ID Order"
+              >
+                {copiedKey === `order_${order.orderId}` ? (
+                  <Check className="w-3 h-3 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                {order.orderId}
+              </button>
+              {order.driverName && order.driverName !== '-' && (
+                <span>· {order.driverName}</span>
+              )}
             </div>
           </div>
+
           <div className="text-right shrink-0">
-            <div className="text-sm font-bold text-[#013880] dark:text-[#EAA32A] tabular-nums">
+            <div className="text-sm font-extrabold text-[#013880] dark:text-[#EAA32A] tabular-nums">
               {order.estimatedPrice || 'Menunggu Tarif Admin'}
             </div>
             {order.driverPayout > 0 && (
@@ -591,49 +640,68 @@ export function DriverBoardScreen({
           })}
         </div>
 
-        {/* Ringkasan Rute Jemput & Antar */}
-        <div className="rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200/70 dark:border-slate-800 p-3 text-xs text-slate-600 dark:text-slate-300 space-y-2 leading-relaxed">
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 dark:border-slate-800">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#013880] dark:text-[#EAA32A]">
-              <MapPin className="w-3.5 h-3.5" />
-              Dispatch Rute
+        {/* Route Timeline ala Dispatch */}
+        <div className="rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200/70 dark:border-slate-800 p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800">
+            <span className="font-semibold text-slate-800 dark:text-slate-100">
+              {order.customerName}
+              {isAdmin && order.phone ? (
+                <span className="font-normal text-slate-500 dark:text-slate-400">
+                  {' '}
+                  · {order.phone}
+                </span>
+              ) : null}
             </span>
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-              {order.distanceKm > 0 ? `± ${order.distanceKm.toFixed(1)} km` : 'Jarak menyusul'} · {order.pickupTime}
+            <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
+              {order.distanceKm > 0 ? `± ${order.distanceKm.toFixed(1)} km` : 'Jarak menyusul'} ·{' '}
+              {order.pickupTime}
             </span>
           </div>
 
-          <p>
-            <strong className="font-semibold text-slate-800 dark:text-slate-100">
-              Pemesan:
-            </strong>{' '}
-            {order.customerName}
-            {isAdmin && order.phone ? ` (${order.phone})` : ''}
-          </p>
-          <p>
-            <strong className="font-semibold text-slate-800 dark:text-slate-100">
-              Jemput:
-            </strong>{' '}
-            {order.pickupAddress}
-          </p>
-          {order.destination && order.destination !== '-' && (
-            <p>
-              <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                Antar / Tujuan:
-              </strong>{' '}
-              {order.destination}
-            </p>
-          )}
+          <div className="relative pl-5 space-y-2.5">
+            <span
+              className="absolute left-[6px] top-2 bottom-2 w-0.5 bg-slate-300 dark:bg-slate-700"
+              aria-hidden="true"
+            />
+            <div className="relative">
+              <span
+                className="absolute -left-5 top-1 w-3 h-3 rounded-full bg-[#013880] dark:bg-[#EAA32A] ring-4 ring-slate-50 dark:ring-[#0b101b]"
+                aria-hidden="true"
+              />
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                Titik Jemput
+              </div>
+              <div className="font-medium text-slate-800 dark:text-slate-100 leading-snug">
+                {order.pickupAddress}
+              </div>
+            </div>
+
+            {order.destination && order.destination !== '-' && (
+              <div className="relative">
+                <span
+                  className="absolute -left-5 top-1 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-slate-50 dark:ring-[#0b101b]"
+                  aria-hidden="true"
+                />
+                <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  Tujuan / Antar
+                </div>
+                <div className="font-medium text-slate-800 dark:text-slate-100 leading-snug">
+                  {order.destination}
+                </div>
+              </div>
+            )}
+          </div>
+
           {order.notes && order.notes !== '-' && (
-            <p className="whitespace-pre-line">
+            <div className="rounded-lg bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-[11px] whitespace-pre-line">
               <strong className="font-semibold text-slate-800 dark:text-slate-100">
                 Catatan:
               </strong>{' '}
               {order.notes}
-            </p>
+            </div>
           )}
 
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className="flex flex-wrap gap-2">
             {pickupMapsUrl && (
               <a
                 href={pickupMapsUrl}
@@ -654,7 +722,7 @@ export function DriverBoardScreen({
               className="h-8 px-2.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <Navigation className="w-3 h-3" />
-              Rute Antar
+              Navigasi Rute
             </a>
           </div>
         </div>
@@ -684,7 +752,7 @@ export function DriverBoardScreen({
               onClick={() => {
                 const num = parseInt(quoteDrafts[order.orderId] || '0', 10);
                 if (num > 0) {
-                  onUpdateQuote(order, num);
+                  void onUpdateQuote(order, num);
                   setQuoteDrafts((prev) => ({ ...prev, [order.orderId]: '' }));
                 }
               }}
@@ -704,9 +772,9 @@ export function DriverBoardScreen({
             <button
               type="button"
               onClick={() =>
-                onClaimOrder(order, driverNameInput.trim() || 'Partner MaRide')
+                void onClaimOrder(order, driverNameInput.trim() || 'Partner MaRide')
               }
-              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
             >
               Ambil Order
             </button>
@@ -714,8 +782,8 @@ export function DriverBoardScreen({
           {order.status === 'DIPICKUP' && isMine && order.stage === 'DIAMBIL' && (
             <button
               type="button"
-              onClick={() => onAdvanceStage(order, 'MENUJU LOKASI')}
-              className="flex-1 h-10 px-3 rounded-xl bg-[#EAA32A] hover:bg-[#d8941e] text-slate-950 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+              onClick={() => void onAdvanceStage(order, 'MENUJU LOKASI')}
+              className="flex-1 h-10 px-3 rounded-xl bg-[#EAA32A] hover:bg-[#d8941e] text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
             >
               Menuju Lokasi
             </button>
@@ -723,8 +791,8 @@ export function DriverBoardScreen({
           {order.status === 'DIPICKUP' && isMine && order.stage === 'MENUJU LOKASI' && (
             <button
               type="button"
-              onClick={() => onAdvanceStage(order, 'DALAM PERJALANAN')}
-              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+              onClick={() => void onAdvanceStage(order, 'DALAM PERJALANAN')}
+              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
             >
               Mulai Antar / Kerjakan
             </button>
@@ -734,8 +802,8 @@ export function DriverBoardScreen({
             order.stage === 'DALAM PERJALANAN' && (
               <button
                 type="button"
-                onClick={() => onCompleteOrder(order)}
-                className="flex-1 h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+                onClick={() => void onCompleteOrder(order)}
+                className="flex-1 h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
               >
                 Selesaikan Order
               </button>
@@ -743,7 +811,7 @@ export function DriverBoardScreen({
           {order.status === 'DIPICKUP' && isMine && (
             <button
               type="button"
-              onClick={() => onReleaseOrder(order)}
+              onClick={() => void onReleaseOrder(order)}
               className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer whitespace-nowrap transition-colors"
             >
               Lepas
@@ -767,7 +835,7 @@ export function DriverBoardScreen({
           {isAdmin && (
             <button
               type="button"
-              onClick={() => onCancelOrder(order)}
+              onClick={() => void onCancelOrder(order)}
               className="h-10 px-3 rounded-xl border border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
             >
               Batalkan
@@ -894,14 +962,14 @@ export function DriverBoardScreen({
 
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
-      {/* Header Dispatch ala GoPartner */}
-      <header className="relative overflow-hidden bg-[#013880] text-white px-5 sm:px-7 py-6 rounded-b-3xl lg:rounded-2xl lg:mx-6 lg:mt-6 border border-transparent lg:border-slate-200/20">
+      {/* Header Dispatch */}
+      <header className="relative overflow-hidden bg-[#013880] text-white px-5 sm:px-7 py-5 rounded-b-3xl lg:rounded-2xl lg:mx-6 lg:mt-6 border border-transparent lg:border-slate-200/20">
         <div
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#012a63] via-[#013880] to-[#001a3d]"
           aria-hidden="true"
         />
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onBack}
@@ -910,7 +978,7 @@ export function DriverBoardScreen({
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <div>
+            <div className="min-w-0">
               <div className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-wide uppercase text-blue-100/95">
                 <span
                   className={`w-2 h-2 rounded-full ${
@@ -920,8 +988,10 @@ export function DriverBoardScreen({
                 />
                 {isAdmin ? 'Admin Dispatch Console' : shiftOnline ? 'Shift Online' : 'Shift Offline'}
               </div>
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight">Papan Partner</h1>
-              <p className="text-xs text-blue-100/85">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate">
+                Papan Partner
+              </h1>
+              <p className="text-xs text-blue-100/85 truncate">
                 {isAdmin
                   ? `${user.email} · Komisi 15% Admin / 85% Partner`
                   : `Keahlian: ${mySkills.map((s) => SKILL_LABEL[s]).join(', ')}`}
@@ -938,14 +1008,22 @@ export function DriverBoardScreen({
                 if (next) playIncomingOrderChime();
               }}
               aria-pressed={soundEnabled}
-              title={soundEnabled ? 'Suara order masuk aktif (klik untuk mute)' : 'Suara order masuk mati'}
+              title={
+                soundEnabled
+                  ? 'Suara order masuk aktif (klik untuk mute)'
+                  : 'Suara order masuk mati'
+              }
               className={`h-10 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
                 soundEnabled
                   ? 'bg-white/15 hover:bg-white/25 text-white border-white/20'
                   : 'bg-white/5 hover:bg-white/15 text-blue-200 border-white/15'
               }`}
             >
-              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#EAA32A]" /> : <VolumeX className="w-3.5 h-3.5" />}
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#EAA32A]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
               {soundEnabled ? 'Suara On' : 'Mute'}
             </button>
             {!isAdmin && (
@@ -972,7 +1050,7 @@ export function DriverBoardScreen({
               onChange={(e) => setDriverNameInput(e.target.value)}
               placeholder="Nama partner"
               aria-label="Nama tampilan partner"
-              className="h-10 px-3.5 rounded-xl bg-white/15 text-white placeholder:text-blue-200 text-xs font-semibold border border-white/20 focus:outline-none focus:ring-2 focus:ring-[#EAA32A]/60"
+              className="h-10 w-36 sm:w-44 px-3 rounded-xl bg-white/15 text-white placeholder:text-blue-200 text-xs font-semibold border border-white/20 focus:outline-none focus:ring-2 focus:ring-[#EAA32A]/60"
             />
           </div>
         </div>
@@ -985,7 +1063,7 @@ export function DriverBoardScreen({
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Order Masuk
             </div>
-            <div className="text-2xl font-bold text-amber-700 dark:text-[#EAA32A] mt-1 tabular-nums">
+            <div className="text-2xl font-extrabold text-amber-700 dark:text-[#EAA32A] mt-1 tabular-nums">
               {earningsSummary.waitingCount}
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5">Siap diklaim</div>
@@ -995,7 +1073,7 @@ export function DriverBoardScreen({
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Sedang Jalan
             </div>
-            <div className="text-2xl font-bold text-[#013880] dark:text-blue-400 mt-1 tabular-nums">
+            <div className="text-2xl font-extrabold text-[#013880] dark:text-blue-400 mt-1 tabular-nums">
               {earningsSummary.inProgressCount}
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5">Dalam proses</div>
@@ -1005,7 +1083,7 @@ export function DriverBoardScreen({
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Jatah Hari Ini
             </div>
-            <div className="text-lg sm:text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
+            <div className="text-lg sm:text-xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
               {formatRupiah(earningsSummary.todayPayout)}
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
@@ -1017,7 +1095,7 @@ export function DriverBoardScreen({
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               {isAdmin ? 'Fee Admin 7 Hari' : 'Rekap 7 Hari'}
             </div>
-            <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+            <div className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
               {formatRupiah(isAdmin ? earningsSummary.weekAdminFee : earningsSummary.weekPayout)}
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
@@ -1028,7 +1106,7 @@ export function DriverBoardScreen({
 
         {/* Segmented Dashboard Tabs */}
         <div
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 overflow-x-auto max-w-full no-scrollbar"
           role="tablist"
           aria-label="Mode dashboard partner"
         >
@@ -1037,10 +1115,10 @@ export function DriverBoardScreen({
             role="tab"
             aria-selected={activeTab === 'orders'}
             onClick={() => setActiveTab('orders')}
-            className={`h-9 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+            className={`h-8 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'orders'
-                ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950 border-[#013880] dark:border-[#EAA32A]'
-                : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             Orderan ({activeOrders.length})
@@ -1050,10 +1128,10 @@ export function DriverBoardScreen({
             role="tab"
             aria-selected={activeTab === 'earnings'}
             onClick={() => setActiveTab('earnings')}
-            className={`h-9 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+            className={`h-8 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'earnings'
-                ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950 border-[#013880] dark:border-[#EAA32A]'
-                : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             Pendapatan
@@ -1063,10 +1141,10 @@ export function DriverBoardScreen({
             role="tab"
             aria-selected={activeTab === 'history'}
             onClick={() => setActiveTab('history')}
-            className={`h-9 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+            className={`h-8 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'history'
-                ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950 border-[#013880] dark:border-[#EAA32A]'
-                : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             Riwayat 7 Hari ({history7dOrders.length})
@@ -1077,13 +1155,18 @@ export function DriverBoardScreen({
               role="tab"
               aria-selected={activeTab === 'drivers'}
               onClick={() => setActiveTab('drivers')}
-              className={`h-9 px-3.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+              className={`h-8 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                 activeTab === 'drivers'
-                  ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950 border-[#013880] dark:border-[#EAA32A]'
-                  : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-slate-950'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Kelola Partner {applications.length > 0 ? `(${applications.length})` : ''}
+              <span>Kelola Partner</span>
+              {applications.length > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                  {applications.length}
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -1166,6 +1249,7 @@ export function DriverBoardScreen({
                     {filteredActiveOrders.map((order) => {
                       const badge = getOrderStatusBadge(order);
                       const active = selectedOrder?.orderId === order.orderId;
+                      const unreadCount = unreadChatByOrderId[order.orderId] || 0;
                       return (
                         <button
                           key={order.orderId}
@@ -1179,15 +1263,22 @@ export function DriverBoardScreen({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                                {order.serviceName}
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                  {order.serviceName}
+                                </span>
+                                {unreadCount > 0 && (
+                                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                                    {unreadCount > 9 ? '9+' : unreadCount}
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                                 {order.orderId} · {order.customerName}
                               </div>
                             </div>
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap shrink-0 ${badge.className}`}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap shrink-0 ${badge.className}`}
                             >
                               {badge.label}
                             </span>
@@ -1200,7 +1291,9 @@ export function DriverBoardScreen({
                               {order.estimatedPrice || 'Menunggu Tarif'}
                             </span>
                             <span className="text-slate-400">
-                              {order.distanceKm > 0 ? `± ${order.distanceKm.toFixed(1)} km` : order.pickupTime}
+                              {order.distanceKm > 0
+                                ? `± ${order.distanceKm.toFixed(1)} km`
+                                : order.pickupTime}
                             </span>
                           </div>
                         </button>
@@ -1226,7 +1319,7 @@ export function DriverBoardScreen({
                   <Wallet className="w-3.5 h-3.5 text-emerald-600" />
                   Pendapatan Hari Ini
                 </div>
-                <div className="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
+                <div className="text-xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
                   {formatRupiah(earningsSummary.todayPayout)}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -1238,7 +1331,7 @@ export function DriverBoardScreen({
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Rekap 7 Hari (85%)
                 </div>
-                <div className="text-xl font-bold text-[#013880] dark:text-[#EAA32A] mt-1 tabular-nums">
+                <div className="text-xl font-extrabold text-[#013880] dark:text-[#EAA32A] mt-1 tabular-nums">
                   {formatRupiah(earningsSummary.weekPayout)}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -1250,7 +1343,7 @@ export function DriverBoardScreen({
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {isAdmin ? 'Fee Admin 7 Hari (15%)' : 'Estimasi Setoran Fee (15%)'}
                 </div>
-                <div className="text-xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+                <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
                   {formatRupiah(earningsSummary.weekAdminFee)}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1274,7 +1367,10 @@ export function DriverBoardScreen({
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {earningsSummary.dailyBreakdown.map((day) => {
                   const isToday = day.dayKey === todayKey;
-                  const pct = Math.max(4, Math.round((day.payout / earningsSummary.maxDailyPayout) * 100));
+                  const pct = Math.max(
+                    4,
+                    Math.round((day.payout / earningsSummary.maxDailyPayout) * 100)
+                  );
                   return (
                     <div key={day.dayKey} className="py-3 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-3">
@@ -1314,24 +1410,48 @@ export function DriverBoardScreen({
         {/* TAB 3: RIWAYAT 7 HARI */}
         {activeTab === 'history' && (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/60 px-4 py-3 text-xs text-slate-700 dark:text-slate-200 flex items-center gap-2.5">
-              <CalendarClock className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-              <span>
-                Menampilkan arsip 7 hari terakhir saja. Untuk penghapusan otomatis di server setelah 7
-                hari, aktifkan Firestore TTL pada field <code className="font-mono">expireAt</code>.
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/60 px-3.5 py-2 text-xs text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+                <span>
+                  Arsip 7 hari terakhir (TTL server di <code className="font-mono">expireAt</code>).
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: 'all', label: 'Semua' },
+                    { id: 'SELESAI', label: 'Selesai' },
+                    { id: 'BATAL', label: 'Batal' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setHistoryFilter(f.id)}
+                    className={`h-8 px-3 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                      historyFilter === f.id
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                        : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {history7dOrders.length === 0 ? (
+            {filteredHistoryOrders.length === 0 ? (
               <div className="bg-white dark:bg-[#111827] rounded-2xl p-10 text-center border border-slate-200/80 dark:border-slate-800">
                 <CheckCircle2 className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  Belum ada riwayat order dalam 7 hari terakhir
+                  Belum ada riwayat order pada filter ini
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {history7dOrders.map((order) => {
+                {filteredHistoryOrders.map((order) => {
                   const badge = getOrderStatusBadge(order);
                   return (
                     <article
@@ -1345,7 +1465,7 @@ export function DriverBoardScreen({
                               {order.serviceName}
                             </h2>
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${badge.className}`}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.className}`}
                             >
                               {badge.label}
                             </span>
@@ -1418,9 +1538,18 @@ export function DriverBoardScreen({
                               Kendaraan / Detail: {app.vehicleDetail}
                             </div>
                           )}
-                          <div className="text-[11px] font-mono text-slate-400 break-all">
+                          <button
+                            type="button"
+                            onClick={() => copyText(`app_${app.uid}`, app.uid)}
+                            className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-400 hover:text-[#013880] dark:hover:text-[#EAA32A] break-all cursor-pointer"
+                          >
+                            {copiedKey === `app_${app.uid}` ? (
+                              <Check className="w-3 h-3 text-emerald-600" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
                             UID: {app.uid}
-                          </div>
+                          </button>
                           <div className="flex flex-wrap gap-3 pt-1">
                             {app.simUrl && (
                               <a
@@ -1448,14 +1577,14 @@ export function DriverBoardScreen({
                         <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
-                            onClick={() => onApproveApplication(app)}
+                            onClick={() => void onApproveApplication(app)}
                             className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer transition-colors"
                           >
                             Terima
                           </button>
                           <button
                             type="button"
-                            onClick={() => onRejectApplication(app)}
+                            onClick={() => void onRejectApplication(app)}
                             className="h-9 px-3.5 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold cursor-pointer transition-colors"
                           >
                             Tolak
@@ -1470,7 +1599,7 @@ export function DriverBoardScreen({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <form
-                onSubmit={handleAddDriver}
+                onSubmit={(e) => void handleAddDriver(e)}
                 className="lg:col-span-5 bg-white dark:bg-[#111827] rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 space-y-3"
               >
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -1533,8 +1662,8 @@ export function DriverBoardScreen({
                 </button>
               </form>
 
-              <section className="lg:col-span-7 bg-white dark:bg-[#111827] rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <section className="lg:col-span-7 bg-white dark:bg-[#111827] rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Users className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
                     Daftar Partner Terdaftar ({filteredDrivers.length})
@@ -1565,8 +1694,20 @@ export function DriverBoardScreen({
                     ))}
                   </div>
                 </div>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={partnerSearch}
+                    onChange={(e) => setPartnerSearch(e.target.value)}
+                    placeholder="Cari nama, email, atau UID partner..."
+                    className="w-full h-9 pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#013880] dark:focus:border-[#EAA32A]"
+                  />
+                </div>
+
                 {filteredDrivers.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
                     Belum ada partner pada filter ini.
                   </p>
                 ) : (
@@ -1575,14 +1716,17 @@ export function DriverBoardScreen({
                       const dSkills = resolvePartnerSkills(d);
                       const isConfirming = confirmToggleUid === d.uid;
                       return (
-                        <div key={d.uid} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div
+                          key={d.uid}
+                          className="py-3 flex flex-wrap items-center justify-between gap-3"
+                        >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                                 {d.name}
                               </span>
                               <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold ${
                                   d.active
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70'
                                     : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/70'
@@ -1599,9 +1743,9 @@ export function DriverBoardScreen({
                             <div className="flex items-center gap-1.5 shrink-0">
                               <button
                                 type="button"
-                                onClick={async () => {
+                                onClick={() => {
                                   setConfirmToggleUid(null);
-                                  await onSaveDriver({ ...d, active: false });
+                                  void onSaveDriver({ ...d, active: false });
                                 }}
                                 className="h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
                               >
@@ -1622,7 +1766,7 @@ export function DriverBoardScreen({
                                 if (d.active) {
                                   setConfirmToggleUid(d.uid);
                                 } else {
-                                  onSaveDriver({ ...d, active: true });
+                                  void onSaveDriver({ ...d, active: true });
                                 }
                               }}
                               className={`h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 transition-colors ${
