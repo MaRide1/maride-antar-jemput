@@ -22,7 +22,7 @@ export interface PaymentProofDoc {
   fileSizeBytes?: number;
 }
 
-const MAX_PROOF_CHARS = 900_000;
+const MAX_PROOF_CHARS = 890_000;
 
 export async function ensureBuyerAuth(): Promise<User> {
   if (auth.currentUser) return auth.currentUser;
@@ -88,6 +88,7 @@ export async function compressProofToDataUrl(
     { maxWidth: 1024, quality: 0.72 },
     { maxWidth: 800, quality: 0.62 },
     { maxWidth: 640, quality: 0.52 },
+    { maxWidth: 512, quality: 0.45 },
   ];
 
   let lastResult = await encodeImageToDataUrl(file, 1024, 0.72);
@@ -119,9 +120,13 @@ export async function saveOrderPaymentProof(
   try {
     const orderSnap = await getDoc(doc(db, 'orders', orderId));
     if (!orderSnap.exists()) {
-      throw new Error(
-        'Order belum tersimpan di server (masih lokal). Pastikan Anonymous Auth aktif.'
-      );
+      throw new Error('Order belum tersimpan di server (masih lokal).');
+    }
+
+    const orderData = orderSnap.data() as Record<string, unknown>;
+    const orderOwnerUid = String(orderData.ownerUid || '');
+    if (orderOwnerUid && orderOwnerUid !== effectiveOwnerUid) {
+      throw new Error('Sesi akun tidak cocok dengan pemilik order.');
     }
 
     const compressed = await compressProofToDataUrl(file);

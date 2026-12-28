@@ -58,12 +58,15 @@ interface OrderModalProps {
     order: Omit<OrderRecord, 'createdAtMs' | 'source'>,
     waText: string,
     saveToCloud: boolean
-  ) => Promise<void>;
+  ) => Promise<string | null | void>;
   onSignInGoogle: () => Promise<User | null>;
   onToast: (msg: string) => void;
 }
 
-async function triggerFileShareOrDownload(file: File, fallbackUrl: string): Promise<'shared' | 'downloaded'> {
+async function triggerFileShareOrDownload(
+  file: File,
+  fallbackUrl: string
+): Promise<'shared' | 'downloaded'> {
   const nav = navigator as Navigator & {
     canShare?: (data: ShareData) => boolean;
   };
@@ -260,7 +263,10 @@ export function OrderModal({
           const file = new File([blob], `qris-maride-${priceRaw}.png`, {
             type: 'image/png',
           });
-          const mode = await triggerFileShareOrDownload(file, canvas.toDataURL('image/png'));
+          const mode = await triggerFileShareOrDownload(
+            file,
+            canvas.toDataURL('image/png')
+          );
           onToast(
             mode === 'shared'
               ? 'Pilih "Simpan Gambar" untuk memasukkan QRIS ke galeri.'
@@ -562,15 +568,27 @@ export function OrderModal({
 
     setIsSubmitting(true);
     try {
-      await onSubmitOrder(orderPayload, waText, saveToCloud);
+      const savedOwnerUid = await onSubmitOrder(orderPayload, waText, saveToCloud);
+      const proofOwnerUid =
+        typeof savedOwnerUid === 'string' && savedOwnerUid
+          ? savedOwnerUid
+          : activeUser?.uid || '';
 
-      if (shouldAttachProof && proofFile) {
+      if (shouldAttachProof && proofFile && proofOwnerUid) {
         try {
-          await saveOrderPaymentProof(orderId, activeUser?.uid || '', proofFile);
+          await saveOrderPaymentProof(orderId, proofOwnerUid, proofFile);
           onToast('Bukti transfer QRIS tersimpan privat (hanya untuk admin).');
-        } catch (err) {
+        } catch (err: unknown) {
+          const code =
+            typeof err === 'object' && err !== null && 'code' in err
+              ? String((err as { code?: unknown }).code)
+              : '';
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Gagal mengunggah bukti TF.';
           console.error('Upload bukti TF gagal:', err);
-          onToast('Pesanan tersimpan, tapi bukti TF gagal diunggah. Coba kirim ulang di detail order.');
+          onToast(code ? `Bukti TF gagal (${code}): ${msg}` : `Bukti TF gagal: ${msg}`);
         }
       }
     } finally {
@@ -1152,7 +1170,10 @@ export function OrderModal({
                   <div className="pt-1 space-y-2 border-t border-slate-200/70 dark:border-slate-800">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                        Bukti Transfer QRIS <span className="font-normal text-slate-400">(wajib sebelum pesan)</span>
+                        Bukti Transfer QRIS{' '}
+                        <span className="font-normal text-slate-400">
+                          (wajib sebelum pesan)
+                        </span>
                       </span>
                       {proofFile && (
                         <button
