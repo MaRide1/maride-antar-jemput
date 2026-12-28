@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -8,8 +8,13 @@ import {
   MapPin,
   MessageCircle,
   Navigation,
+  Power,
+  Search,
+  ShieldAlert,
   ShieldCheck,
+  Sparkles,
   UserPlus,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { formatRupiah } from '../lib/constants';
@@ -68,6 +73,13 @@ const SKILL_LABEL: Record<PartnerSkill, string> = {
   service_hp: 'Service HP',
   open_trip: 'Open Trip',
 };
+
+const STAGE_STEPS: { stage: OrderStage; label: string }[] = [
+  { stage: 'DIAMBIL', label: 'Diambil' },
+  { stage: 'MENUJU LOKASI', label: 'Menuju' },
+  { stage: 'DALAM PERJALANAN', label: 'Proses' },
+  { stage: 'SELESAI', label: 'Selesai' },
+];
 
 function resolvePartnerSkills(
   record?: Pick<DriverRecord, 'skills' | 'vehicle'>
@@ -158,7 +170,7 @@ function getOrderStatusBadge(order: OrderRecord): {
     };
   }
   return {
-    label: 'MENUNGGU DRIVER',
+    label: 'ORDER MASUK',
     className:
       'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-[#EAA32A] dark:border-amber-800/60',
   };
@@ -191,6 +203,15 @@ function buildDirectionsUrl(pickup: string, destination: string): string {
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}&travelmode=driving`;
 }
 
+function getStageIndex(order: OrderRecord): number {
+  if (order.status === 'MENUNGGU DRIVER') return -1;
+  if (order.stage === 'DIAMBIL') return 0;
+  if (order.stage === 'MENUJU LOKASI') return 1;
+  if (order.stage === 'DALAM PERJALANAN') return 2;
+  if (order.stage === 'SELESAI' || order.status === 'SELESAI') return 3;
+  return -1;
+}
+
 export function DriverBoardScreen({
   user,
   isAdmin,
@@ -214,8 +235,18 @@ export function DriverBoardScreen({
   onOpenChat,
 }: DriverBoardScreenProps) {
   const [activeTab, setActiveTab] = useState<'orders' | 'earnings' | 'history' | 'drivers'>('orders');
+  const [shiftOnline, setShiftOnline] = useState(true);
   const [driverNameInput, setDriverNameInput] = useState(user?.displayName || 'Partner MaRide');
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
+
+  // Order filters & desktop split inspector
+  const [orderFilter, setOrderFilter] = useState<'all' | 'incoming' | 'mine' | PartnerSkill>('all');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  // Admin partner directory filter & confirm suspend
+  const [partnerFilter, setPartnerFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [confirmToggleUid, setConfirmToggleUid] = useState<string | null>(null);
 
   // Admin add driver form
   const [newUid, setNewUid] = useState('');
@@ -243,12 +274,13 @@ export function DriverBoardScreen({
     if (isAdmin || !user) return orders;
     return orders.filter((o) => {
       if (o.driverUid === user.uid) return true;
+      if (!shiftOnline) return false;
       if (o.status !== 'MENUNGGU DRIVER') return false;
       const requiredSkill = getRequiredSkillForService(o.serviceName);
       if (!requiredSkill) return true;
       return mySkills.includes(requiredSkill);
     });
-  }, [orders, isAdmin, user, mySkills]);
+  }, [orders, isAdmin, user, mySkills, shiftOnline]);
 
   const activeOrders = useMemo(
     () =>
@@ -256,6 +288,38 @@ export function DriverBoardScreen({
         (o) => o.status === 'MENUNGGU DRIVER' || o.status === 'DIPICKUP'
       ),
     [scopedOrders]
+  );
+
+  const filteredActiveOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return activeOrders.filter((o) => {
+      if (orderFilter === 'incoming' && o.status !== 'MENUNGGU DRIVER') return false;
+      if (orderFilter === 'mine' && (!user || o.driverUid !== user.uid)) return false;
+      if (ALL_SKILLS.includes(orderFilter as PartnerSkill)) {
+        const req = getRequiredSkillForService(o.serviceName);
+        if (req !== orderFilter) return false;
+      }
+      if (q) {
+        const hay = `${o.orderId} ${o.serviceName} ${o.customerName} ${o.pickupAddress} ${o.destination}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [activeOrders, orderFilter, orderSearch, user]);
+
+  useEffect(() => {
+    if (filteredActiveOrders.length === 0) {
+      setSelectedOrderId(null);
+      return;
+    }
+    if (!selectedOrderId || !filteredActiveOrders.some((o) => o.orderId === selectedOrderId)) {
+      setSelectedOrderId(filteredActiveOrders[0].orderId);
+    }
+  }, [filteredActiveOrders, selectedOrderId]);
+
+  const selectedOrder = useMemo(
+    () => filteredActiveOrders.find((o) => o.orderId === selectedOrderId) ?? filteredActiveOrders[0] ?? null,
+    [filteredActiveOrders, selectedOrderId]
   );
 
   const history7dOrders = useMemo(
@@ -299,6 +363,9 @@ export function DriverBoardScreen({
       }
     }
 
+    const dailyBreakdown = Array.from(dayMap.values()).reverse();
+    const maxDailyPayout = Math.max(1, ...dailyBreakdown.map((d) => d.payout));
+
     return {
       waitingCount: activeOrders.filter((o) => o.status === 'MENUNGGU DRIVER').length,
       inProgressCount: activeOrders.filter((o) => o.status === 'DIPICKUP').length,
@@ -308,9 +375,16 @@ export function DriverBoardScreen({
       weekPayout,
       weekAdminFee,
       weekGross,
-      dailyBreakdown: Array.from(dayMap.values()).reverse(),
+      dailyBreakdown,
+      maxDailyPayout,
     };
   }, [history7dOrders, activeOrders, todayKey, nowMs]);
+
+  const filteredDrivers = useMemo(() => {
+    if (partnerFilter === 'active') return drivers.filter((d) => d.active);
+    if (partnerFilter === 'inactive') return drivers.filter((d) => !d.active);
+    return drivers;
+  }, [drivers, partnerFilter]);
 
   const toggleNewSkill = (skill: PartnerSkill) => {
     setNewSkills((prev) =>
@@ -345,6 +419,279 @@ export function DriverBoardScreen({
     setNewUid('');
     setNewName('');
     setNewEmail('');
+  };
+
+  const renderOrderCard = (order: OrderRecord, compact = false) => {
+    const isMine = order.driverUid === user?.uid || isAdmin;
+    const badge = getOrderStatusBadge(order);
+    const stageIdx = getStageIndex(order);
+    const pickupMapsUrl = order.mapsLink.match(/https:\/\/[^\s]+/)?.[0] || '';
+    const routeUrl = buildDirectionsUrl(order.pickupAddress, order.destination);
+    const canOpenRoomChat =
+      Boolean(onOpenChat) &&
+      order.source === 'cloud' &&
+      order.status !== 'BATAL';
+    const isSelected = !compact && selectedOrder?.orderId === order.orderId;
+
+    return (
+      <article
+        key={order.orderId}
+        onClick={() => {
+          if (!compact) setSelectedOrderId(order.orderId);
+        }}
+        className={`bg-white dark:bg-[#111827] rounded-2xl p-4 sm:p-5 border transition-all space-y-3.5 ${
+          order.status === 'MENUNGGU DRIVER'
+            ? 'border-l-4 border-l-[#EAA32A]'
+            : order.status === 'DIPICKUP'
+            ? 'border-l-4 border-l-emerald-500'
+            : ''
+        } ${
+          isSelected
+            ? 'border-[#013880] dark:border-[#EAA32A] ring-2 ring-[#013880]/15 dark:ring-[#EAA32A]/20'
+            : 'border-slate-200/90 dark:border-slate-800'
+        } ${!compact ? 'lg:cursor-pointer' : ''}`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
+                {order.serviceName}
+              </h2>
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap ${badge.className}`}
+              >
+                {badge.label}
+              </span>
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-1">
+              {order.orderId}
+              {order.driverName && order.driverName !== '-' ? ` · ${order.driverName}` : ''}
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="text-sm font-bold text-[#013880] dark:text-[#EAA32A] tabular-nums">
+              {order.estimatedPrice || 'Menunggu Tarif Admin'}
+            </div>
+            {order.driverPayout > 0 && (
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
+                Jatah 85%: {formatRupiah(order.driverPayout)}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Stepper 4 Tahap */}
+        <div className="grid grid-cols-4 gap-1.5" aria-label="Tahap pesanan">
+          {STAGE_STEPS.map((s, idx) => {
+            const done = stageIdx >= idx;
+            const current = stageIdx === idx;
+            return (
+              <div key={s.stage} className="space-y-1">
+                <div
+                  className={`h-1.5 rounded-full transition-colors ${
+                    done
+                      ? current
+                        ? 'bg-[#EAA32A]'
+                        : 'bg-emerald-500'
+                      : 'bg-slate-200 dark:bg-slate-800'
+                  }`}
+                />
+                <div
+                  className={`text-[10px] font-semibold truncate ${
+                    current
+                      ? 'text-[#013880] dark:text-[#EAA32A]'
+                      : done
+                      ? 'text-slate-700 dark:text-slate-300'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {s.label}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Ringkasan Rute Jemput & Antar */}
+        <div className="rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200/70 dark:border-slate-800 p-3 text-xs text-slate-600 dark:text-slate-300 space-y-2 leading-relaxed">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 dark:border-slate-800">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#013880] dark:text-[#EAA32A]">
+              <MapPin className="w-3.5 h-3.5" />
+              Dispatch Rute
+            </span>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+              {order.distanceKm > 0 ? `± ${order.distanceKm.toFixed(1)} km` : 'Jarak menyusul'} · {order.pickupTime}
+            </span>
+          </div>
+
+          <p>
+            <strong className="font-semibold text-slate-800 dark:text-slate-100">
+              Pemesan:
+            </strong>{' '}
+            {order.customerName}
+            {isAdmin && order.phone ? ` (${order.phone})` : ''}
+          </p>
+          <p>
+            <strong className="font-semibold text-slate-800 dark:text-slate-100">
+              Jemput:
+            </strong>{' '}
+            {order.pickupAddress}
+          </p>
+          {order.destination && order.destination !== '-' && (
+            <p>
+              <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                Antar / Tujuan:
+              </strong>{' '}
+              {order.destination}
+            </p>
+          )}
+          {order.notes && order.notes !== '-' && (
+            <p className="whitespace-pre-line">
+              <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                Catatan:
+              </strong>{' '}
+              {order.notes}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {pickupMapsUrl && (
+              <a
+                href={pickupMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="h-8 px-2.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-[#013880] dark:text-[#EAA32A] text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Maps Jemput
+              </a>
+            )}
+            <a
+              href={routeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="h-8 px-2.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Navigation className="w-3 h-3" />
+              Rute Antar
+            </a>
+          </div>
+        </div>
+
+        {/* Admin Quote Adjuster */}
+        {isAdmin && (
+          <div
+            className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              type="number"
+              min="0"
+              step="1000"
+              placeholder="Update tarif jasa (Rp)"
+              value={quoteDrafts[order.orderId] ?? ''}
+              onChange={(e) =>
+                setQuoteDrafts((prev) => ({
+                  ...prev,
+                  [order.orderId]: e.target.value,
+                }))
+              }
+              className="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-slate-700 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const num = parseInt(quoteDrafts[order.orderId] || '0', 10);
+                if (num > 0) {
+                  onUpdateQuote(order, num);
+                  setQuoteDrafts((prev) => ({ ...prev, [order.orderId]: '' }));
+                }
+              }}
+              className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0b101b] hover:bg-slate-100 dark:hover:bg-slate-800 text-[#013880] dark:text-[#EAA32A] text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+            >
+              Simpan Tarif
+            </button>
+          </div>
+        )}
+
+        {/* Actions */}
+        <div
+          className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {order.status === 'MENUNGGU DRIVER' && (
+            <button
+              type="button"
+              onClick={() =>
+                onClaimOrder(order, driverNameInput.trim() || 'Partner MaRide')
+              }
+              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+            >
+              Ambil Order
+            </button>
+          )}
+          {order.status === 'DIPICKUP' && isMine && order.stage === 'DIAMBIL' && (
+            <button
+              type="button"
+              onClick={() => onAdvanceStage(order, 'MENUJU LOKASI')}
+              className="flex-1 h-10 px-3 rounded-xl bg-[#EAA32A] hover:bg-[#d8941e] text-slate-950 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+            >
+              Menuju Lokasi
+            </button>
+          )}
+          {order.status === 'DIPICKUP' && isMine && order.stage === 'MENUJU LOKASI' && (
+            <button
+              type="button"
+              onClick={() => onAdvanceStage(order, 'DALAM PERJALANAN')}
+              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+            >
+              Mulai Antar / Kerjakan
+            </button>
+          )}
+          {order.status === 'DIPICKUP' &&
+            isMine &&
+            order.stage === 'DALAM PERJALANAN' && (
+              <button
+                type="button"
+                onClick={() => onCompleteOrder(order)}
+                className="flex-1 h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+              >
+                Selesaikan Order
+              </button>
+            )}
+          {order.status === 'DIPICKUP' && isMine && (
+            <button
+              type="button"
+              onClick={() => onReleaseOrder(order)}
+              className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              Lepas
+            </button>
+          )}
+          {canOpenRoomChat && (
+            <button
+              type="button"
+              onClick={() => onOpenChat?.(order)}
+              className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              Room Chat
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => onCancelOrder(order)}
+              className="h-10 px-3 rounded-xl border border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+            >
+              Batalkan
+            </button>
+          )}
+        </div>
+      </article>
+    );
   };
 
   if (!user) {
@@ -399,7 +746,7 @@ export function DriverBoardScreen({
         </header>
         <div className="px-4 sm:px-6 mt-6 max-w-md mx-auto">
           <div className="bg-white dark:bg-[#111827] rounded-2xl p-6 text-center border border-rose-200/80 dark:border-rose-800/60 space-y-3">
-            <ShieldCheck className="w-10 h-10 text-rose-500 mx-auto" />
+            <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Akun Partner Dinonaktifkan
             </h2>
@@ -463,7 +810,7 @@ export function DriverBoardScreen({
 
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
-      {/* Header */}
+      {/* Header Dispatch ala GoPartner */}
       <header className="relative overflow-hidden bg-[#013880] text-white px-5 sm:px-7 py-6 rounded-b-3xl lg:rounded-2xl lg:mx-6 lg:mt-6 border border-transparent lg:border-slate-200/20">
         <div
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#012a63] via-[#013880] to-[#001a3d]"
@@ -480,31 +827,99 @@ export function DriverBoardScreen({
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div>
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase text-blue-100/90">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#EAA32A]" aria-hidden="true" />
-                Konsol Operasional
-              </p>
+              <div className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-wide uppercase text-blue-100/95">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    shiftOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-300'
+                  }`}
+                  aria-hidden="true"
+                />
+                {isAdmin ? 'Admin Dispatch Console' : shiftOnline ? 'Shift Online' : 'Shift Offline'}
+              </div>
               <h1 className="text-lg sm:text-xl font-bold tracking-tight">Papan Partner</h1>
               <p className="text-xs text-blue-100/85">
                 {isAdmin
-                  ? `Admin · ${user.email}`
+                  ? `${user.email} · Komisi 15% Admin / 85% Partner`
                   : `Keahlian: ${mySkills.map((s) => SKILL_LABEL[s]).join(', ')}`}
               </p>
             </div>
           </div>
 
-          <input
-            type="text"
-            value={driverNameInput}
-            onChange={(e) => setDriverNameInput(e.target.value)}
-            placeholder="Nama partner"
-            aria-label="Nama tampilan partner"
-            className="h-10 px-3.5 rounded-xl bg-white/15 text-white placeholder:text-blue-200 text-xs font-semibold border border-white/20 focus:outline-none focus:ring-2 focus:ring-[#EAA32A]/60"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {!isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShiftOnline((v) => !v)}
+                className={`h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                  shiftOnline
+                    ? 'bg-emerald-500 hover:bg-emerald-600 text-white border-emerald-400/60'
+                    : 'bg-white/15 hover:bg-white/25 text-blue-100 border-white/20'
+                }`}
+              >
+                <Power className="w-3.5 h-3.5" />
+                {shiftOnline ? 'Online' : 'Offline'}
+              </button>
+            )}
+            <input
+              type="text"
+              value={driverNameInput}
+              onChange={(e) => setDriverNameInput(e.target.value)}
+              placeholder="Nama partner"
+              aria-label="Nama tampilan partner"
+              className="h-10 px-3.5 rounded-xl bg-white/15 text-white placeholder:text-blue-200 text-xs font-semibold border border-white/20 focus:outline-none focus:ring-2 focus:ring-[#EAA32A]/60"
+            />
+          </div>
         </div>
       </header>
 
       <div className="px-4 sm:px-6 mt-5 space-y-5">
+        {/* KPI Strip */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Order Masuk
+            </div>
+            <div className="text-2xl font-bold text-amber-700 dark:text-[#EAA32A] mt-1 tabular-nums">
+              {earningsSummary.waitingCount}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Siap diklaim</div>
+          </div>
+
+          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Sedang Jalan
+            </div>
+            <div className="text-2xl font-bold text-[#013880] dark:text-blue-400 mt-1 tabular-nums">
+              {earningsSummary.inProgressCount}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Dalam proses</div>
+          </div>
+
+          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Jatah Hari Ini
+            </div>
+            <div className="text-lg sm:text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
+              {formatRupiah(earningsSummary.todayPayout)}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+              {earningsSummary.todayCount} selesai
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              {isAdmin ? 'Fee Admin 7 Hari' : 'Rekap 7 Hari'}
+            </div>
+            <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+              {formatRupiah(isAdmin ? earningsSummary.weekAdminFee : earningsSummary.weekPayout)}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+              {earningsSummary.weekCount} order
+            </div>
+          </div>
+        </section>
+
         {/* Segmented Dashboard Tabs */}
         <div
           className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5"
@@ -570,254 +985,128 @@ export function DriverBoardScreen({
         {/* TAB 1: ORDERAN */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
-            {isAdmin && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
-                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Menunggu Partner
-                  </div>
-                  <div className="text-2xl font-bold text-amber-700 dark:text-[#EAA32A] mt-1 tabular-nums">
-                    {earningsSummary.waitingCount}
-                  </div>
-                </div>
-                <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
-                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Sedang Berjalan
-                  </div>
-                  <div className="text-2xl font-bold text-[#013880] dark:text-blue-400 mt-1 tabular-nums">
-                    {earningsSummary.inProgressCount}
-                  </div>
-                </div>
+            {!isAdmin && !shiftOnline && (
+              <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
+                <span>
+                  Shift kamu sedang <strong>Offline</strong>. Orderan baru disembunyikan sementara (orderan yang sedang kamu kerjakan tetap tampil).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShiftOnline(true)}
+                  className="h-8 px-3 rounded-lg bg-[#013880] text-white font-semibold shrink-0 cursor-pointer"
+                >
+                  Aktifkan
+                </button>
               </div>
             )}
 
-            {activeOrders.length === 0 ? (
+            {/* Filter Bar + Search */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {(
+                  [
+                    { id: 'all', label: 'Semua' },
+                    { id: 'incoming', label: 'Masuk' },
+                    { id: 'mine', label: 'Milik Saya' },
+                    ...(isAdmin
+                      ? ALL_SKILLS.map((s) => ({ id: s, label: SKILL_LABEL[s] }))
+                      : []),
+                  ] as { id: 'all' | 'incoming' | 'mine' | PartnerSkill; label: string }[]
+                ).map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setOrderFilter(chip.id)}
+                    className={`h-8 px-3 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 border cursor-pointer transition-colors ${
+                      orderFilter === chip.id
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                        : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative sm:w-64 shrink-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                  placeholder="Cari ID, pemesan, alamat..."
+                  className="w-full h-9 pl-8 pr-3 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#013880] dark:focus:border-[#EAA32A]"
+                />
+              </div>
+            </div>
+
+            {filteredActiveOrders.length === 0 ? (
               <div className="bg-white dark:bg-[#111827] rounded-2xl p-10 text-center border border-slate-200/80 dark:border-slate-800">
                 <CheckCircle2 className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  Belum ada orderan aktif sesuai keahlianmu saat ini
+                  Tidak ada orderan aktif yang cocok dengan filter saat ini
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {activeOrders.map((order) => {
-                  const isMine = order.driverUid === user.uid || isAdmin;
-                  const badge = getOrderStatusBadge(order);
-                  const pickupMapsUrl = order.mapsLink.match(/https:\/\/[^\s]+/)?.[0] || '';
-                  const routeUrl = buildDirectionsUrl(order.pickupAddress, order.destination);
-                  const canOpenRoomChat =
-                    Boolean(onOpenChat) &&
-                    order.source === 'cloud' &&
-                    order.status !== 'BATAL';
+              <>
+                {/* Mobile / Tablet Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:hidden">
+                  {filteredActiveOrders.map((order) => renderOrderCard(order, true))}
+                </div>
 
-                  return (
-                    <article
-                      key={order.orderId}
-                      className="bg-white dark:bg-[#111827] rounded-2xl p-4 sm:p-5 border border-slate-200/90 dark:border-slate-800 space-y-3.5"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                              {order.serviceName}
-                            </h2>
+                {/* Desktop Split-View Dispatch Console */}
+                <div className="hidden lg:grid lg:grid-cols-12 gap-5 items-start">
+                  <div className="lg:col-span-5 space-y-2.5 max-h-[72vh] overflow-y-auto pr-1">
+                    {filteredActiveOrders.map((order) => {
+                      const badge = getOrderStatusBadge(order);
+                      const active = selectedOrder?.orderId === order.orderId;
+                      return (
+                        <button
+                          key={order.orderId}
+                          type="button"
+                          onClick={() => setSelectedOrderId(order.orderId)}
+                          className={`w-full text-left rounded-2xl p-4 border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-white dark:bg-[#111827] border-[#013880] dark:border-[#EAA32A] ring-2 ring-[#013880]/15 dark:ring-[#EAA32A]/20'
+                              : 'bg-white/90 dark:bg-[#111827]/80 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                {order.serviceName}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                                {order.orderId} · {order.customerName}
+                              </div>
+                            </div>
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap ${badge.className}`}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap shrink-0 ${badge.className}`}
                             >
                               {badge.label}
                             </span>
                           </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-1">
-                            {order.orderId}
-                            {order.driverName && order.driverName !== '-' ? ` · ${order.driverName}` : ''}
+                          <div className="mt-2.5 text-xs text-slate-600 dark:text-slate-300 truncate">
+                            {order.pickupAddress} → {order.destination || '-'}
                           </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-sm font-bold text-[#013880] dark:text-[#EAA32A] tabular-nums">
-                            {order.estimatedPrice || 'Menunggu Tarif Admin'}
+                          <div className="mt-2 flex items-center justify-between text-[11px] font-semibold tabular-nums">
+                            <span className="text-[#013880] dark:text-[#EAA32A]">
+                              {order.estimatedPrice || 'Menunggu Tarif'}
+                            </span>
+                            <span className="text-slate-400">
+                              {order.distanceKm > 0 ? `± ${order.distanceKm.toFixed(1)} km` : order.pickupTime}
+                            </span>
                           </div>
-                          {order.driverPayout > 0 && (
-                            <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
-                              Jatah: {formatRupiah(order.driverPayout)}
-                            </div>
-                          )}
-                        </div>
-                      </div>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                      {/* Ringkasan Maps Jemput & Antar + Keterangan */}
-                      <div className="rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200/70 dark:border-slate-800 p-3 text-xs text-slate-600 dark:text-slate-300 space-y-2 leading-relaxed">
-                        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70 dark:border-slate-800">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-[#013880] dark:text-[#EAA32A]">
-                            <MapPin className="w-3.5 h-3.5" />
-                            Rute Jemput &amp; Antar
-                          </span>
-                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                            {order.distanceKm > 0 ? `± ${order.distanceKm.toFixed(1)} km` : 'Jarak menyusul'} · {order.pickupTime}
-                          </span>
-                        </div>
-
-                        <p>
-                          <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                            Pemesan:
-                          </strong>{' '}
-                          {order.customerName}
-                          {isAdmin && order.phone ? ` (${order.phone})` : ''}
-                        </p>
-                        <p>
-                          <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                            Jemput:
-                          </strong>{' '}
-                          {order.pickupAddress}
-                        </p>
-                        {order.destination && order.destination !== '-' && (
-                          <p>
-                            <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                              Antar / Tujuan:
-                            </strong>{' '}
-                            {order.destination}
-                          </p>
-                        )}
-                        {order.notes && order.notes !== '-' && (
-                          <p className="whitespace-pre-line">
-                            <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                              Catatan:
-                            </strong>{' '}
-                            {order.notes}
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {pickupMapsUrl && (
-                            <a
-                              href={pickupMapsUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="h-8 px-2.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-[#013880] dark:text-[#EAA32A] text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                              Maps Jemput
-                            </a>
-                          )}
-                          <a
-                            href={routeUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="h-8 px-2.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <Navigation className="w-3 h-3" />
-                            Rute Antar (Maps)
-                          </a>
-                        </div>
-                      </div>
-
-                      {/* Admin Quote Adjuster */}
-                      {isAdmin && (
-                        <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                          <input
-                            type="number"
-                            min="0"
-                            step="1000"
-                            placeholder="Update tarif jasa (Rp)"
-                            value={quoteDrafts[order.orderId] ?? ''}
-                            onChange={(e) =>
-                              setQuoteDrafts((prev) => ({
-                                ...prev,
-                                [order.orderId]: e.target.value,
-                              }))
-                            }
-                            className="flex-1 h-10 px-3 rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-slate-700 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const num = parseInt(quoteDrafts[order.orderId] || '0', 10);
-                              if (num > 0) {
-                                onUpdateQuote(order, num);
-                                setQuoteDrafts((prev) => ({ ...prev, [order.orderId]: '' }));
-                              }
-                            }}
-                            className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0b101b] hover:bg-slate-100 dark:hover:bg-slate-800 text-[#013880] dark:text-[#EAA32A] text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            Simpan Tarif
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Actions */}
-                      <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        {order.status === 'MENUNGGU DRIVER' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onClaimOrder(order, driverNameInput.trim() || 'Partner MaRide')
-                            }
-                            className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            Ambil Order
-                          </button>
-                        )}
-                        {order.status === 'DIPICKUP' && isMine && order.stage === 'DIAMBIL' && (
-                          <button
-                            type="button"
-                            onClick={() => onAdvanceStage(order, 'MENUJU LOKASI')}
-                            className="flex-1 h-10 px-3 rounded-xl bg-[#EAA32A] hover:bg-[#d8941e] text-slate-950 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            Menuju Lokasi
-                          </button>
-                        )}
-                        {order.status === 'DIPICKUP' && isMine && order.stage === 'MENUJU LOKASI' && (
-                          <button
-                            type="button"
-                            onClick={() => onAdvanceStage(order, 'DALAM PERJALANAN')}
-                            className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            Mulai Antar / Kerjakan
-                          </button>
-                        )}
-                        {order.status === 'DIPICKUP' &&
-                          isMine &&
-                          order.stage === 'DALAM PERJALANAN' && (
-                            <button
-                              type="button"
-                              onClick={() => onCompleteOrder(order)}
-                              className="flex-1 h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
-                            >
-                              Selesaikan Order
-                            </button>
-                          )}
-                        {order.status === 'DIPICKUP' && isMine && (
-                          <button
-                            type="button"
-                            onClick={() => onReleaseOrder(order)}
-                            className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            Lepas
-                          </button>
-                        )}
-                        {canOpenRoomChat && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenChat?.(order)}
-                            className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            Room Chat
-                          </button>
-                        )}
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => onCancelOrder(order)}
-                            className="h-10 px-3 rounded-xl border border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            Batalkan
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                  <div className="lg:col-span-7 sticky top-20">
+                    {selectedOrder && renderOrderCard(selectedOrder, false)}
+                  </div>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -867,8 +1156,9 @@ export function DriverBoardScreen({
             </section>
 
             <section className="bg-white dark:bg-[#111827] rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
                   Rekap Harian 7 Hari Terakhir
                 </h2>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -878,28 +1168,34 @@ export function DriverBoardScreen({
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {earningsSummary.dailyBreakdown.map((day) => {
                   const isToday = day.dayKey === todayKey;
+                  const pct = Math.max(4, Math.round((day.payout / earningsSummary.maxDailyPayout) * 100));
                   return (
-                    <div
-                      key={day.dayKey}
-                      className="py-3 flex items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-900 dark:text-white">
-                          {formatDayLabel(day.dayKey)}
-                        </span>
-                        {isToday && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70">
-                            Hari ini
+                    <div key={day.dayKey} className="py-3 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {formatDayLabel(day.dayKey)}
                           </span>
-                        )}
+                          {isToday && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70">
+                              Hari ini
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <span className="font-bold text-[#013880] dark:text-[#EAA32A]">
+                            {formatRupiah(day.payout)}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400 ml-2">
+                            ({day.count} order · fee {formatRupiah(day.adminFee)})
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-right tabular-nums">
-                        <span className="font-bold text-[#013880] dark:text-[#EAA32A]">
-                          {formatRupiah(day.payout)}
-                        </span>
-                        <span className="text-slate-500 dark:text-slate-400 ml-2">
-                          ({day.count} order · fee {formatRupiah(day.adminFee)})
-                        </span>
+                      <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#013880] dark:bg-[#EAA32A] transition-all"
+                          style={{ width: `${day.payout > 0 ? pct : 0}%` }}
+                        />
                       </div>
                     </div>
                   );
@@ -1132,19 +1428,48 @@ export function DriverBoardScreen({
               </form>
 
               <section className="lg:col-span-7 bg-white dark:bg-[#111827] rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
-                  Daftar Partner Terdaftar
-                </h2>
-                {drivers.length === 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
+                    Daftar Partner Terdaftar ({filteredDrivers.length})
+                  </h2>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'all', label: 'Semua' },
+                        { id: 'active', label: 'Aktif' },
+                        { id: 'inactive', label: 'Nonaktif' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => {
+                          setPartnerFilter(f.id);
+                          setConfirmToggleUid(null);
+                        }}
+                        className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                          partnerFilter === f.id
+                            ? 'bg-[#013880] text-white border-[#013880] dark:bg-[#EAA32A] dark:text-slate-950 dark:border-[#EAA32A]'
+                            : 'bg-slate-50 dark:bg-[#0b101b] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {filteredDrivers.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Belum ada partner tambahan terdaftar.
+                    Belum ada partner pada filter ini.
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {drivers.map((d) => {
+                    {filteredDrivers.map((d) => {
                       const dSkills = resolvePartnerSkills(d);
+                      const isConfirming = confirmToggleUid === d.uid;
                       return (
-                        <div key={d.uid} className="py-3 flex items-center justify-between gap-3">
+                        <div key={d.uid} className="py-3 flex flex-wrap items-center justify-between gap-3">
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
@@ -1154,7 +1479,7 @@ export function DriverBoardScreen({
                                 className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
                                   d.active
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/70'
                                 }`}
                               >
                                 {d.active ? 'Aktif' : 'Nonaktif'}
@@ -1164,13 +1489,45 @@ export function DriverBoardScreen({
                               {d.email} · {dSkills.map((s) => SKILL_LABEL[s]).join(', ')}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => onSaveDriver({ ...d, active: !d.active })}
-                            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0 transition-colors"
-                          >
-                            {d.active ? 'Nonaktifkan' : 'Aktifkan'}
-                          </button>
+                          {d.active && isConfirming ? (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  setConfirmToggleUid(null);
+                                  await onSaveDriver({ ...d, active: false });
+                                }}
+                                className="h-9 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                              >
+                                Ya, Nonaktifkan
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmToggleUid(null)}
+                                className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (d.active) {
+                                  setConfirmToggleUid(d.uid);
+                                } else {
+                                  onSaveDriver({ ...d, active: true });
+                                }
+                              }}
+                              className={`h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 transition-colors ${
+                                d.active
+                                  ? 'border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30'
+                                  : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              {d.active ? 'Nonaktifkan' : 'Aktifkan'}
+                            </button>
+                          )}
                         </div>
                       );
                     })}
