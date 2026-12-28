@@ -25,6 +25,7 @@ interface DriverBoardScreenProps {
   user: User | null;
   isAdmin: boolean;
   isDriver: boolean;
+  driverSkills?: PartnerSkill[];
   orders: OrderRecord[];
   drivers: DriverRecord[];
   applications: DriverApplicationRecord[];
@@ -87,17 +88,43 @@ function resolvePartnerSkills(
 }
 
 function getRequiredSkillForService(serviceName: string): PartnerSkill | null {
-  const s = serviceName.toLowerCase();
-  if (s.includes('mobil')) return 'driver_mobil';
-  if (s.includes('servis motor') || s.includes('service motor')) return 'service_motor';
-  if (s.includes('service hp') || s.includes('servis hp')) return 'service_hp';
-  if (s.includes('open trip') || s.includes('trip')) return 'open_trip';
+  const s = (serviceName || '').toLowerCase();
+  if (s.includes('mobil') || s.includes('car')) return 'driver_mobil';
+  if (
+    s.includes('servis motor') ||
+    s.includes('service motor') ||
+    s.includes('bengkel') ||
+    s.includes('mekanik')
+  ) {
+    return 'service_motor';
+  }
+  if (
+    s.includes('service hp') ||
+    s.includes('servis hp') ||
+    s.includes('teknisi hp') ||
+    s.includes('lcd') ||
+    s.includes('baterai') ||
+    s.includes('software hp') ||
+    s.includes('hp')
+  ) {
+    return 'service_hp';
+  }
+  if (
+    s.includes('open trip') ||
+    s.includes('trip') ||
+    s.includes('wisata') ||
+    s.includes('pendakian') ||
+    s.includes('bromo')
+  ) {
+    return 'open_trip';
+  }
   if (
     s.includes('ojek') ||
     s.includes('motor') ||
     s.includes('makanan') ||
     s.includes('belanja') ||
-    s.includes('jastip')
+    s.includes('jastip') ||
+    s.includes('anjem')
   ) {
     return 'driver_motor';
   }
@@ -167,6 +194,7 @@ export function DriverBoardScreen({
   user,
   isAdmin,
   isDriver,
+  driverSkills,
   orders,
   drivers,
   applications,
@@ -202,10 +230,12 @@ export function DriverBoardScreen({
     [drivers, user?.uid]
   );
 
-  const mySkills = useMemo(
-    () => resolvePartnerSkills(currentDriverRecord),
-    [currentDriverRecord]
-  );
+  const mySkills = useMemo(() => {
+    if (driverSkills && driverSkills.length > 0) {
+      return driverSkills;
+    }
+    return resolvePartnerSkills(currentDriverRecord);
+  }, [driverSkills, currentDriverRecord]);
 
   const scopedOrders = useMemo(() => {
     if (isAdmin || !user) return orders;

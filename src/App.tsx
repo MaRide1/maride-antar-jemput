@@ -302,6 +302,36 @@ function MainApp() {
     return unsub;
   }, []);
 
+  // Live listener untuk status & skills dokumen drivers/{uid} milik user sendiri
+  useEffect(() => {
+    if (!authReady || !user || user.isAnonymous) {
+      return;
+    }
+    const ref = doc(db, 'drivers', user.uid);
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) {
+          setIsDriver(false);
+          setDriverSkills([]);
+          return;
+        }
+        const data = snap.data();
+        const active = Boolean(data?.active);
+        setIsDriver(active);
+        setDriverSkills(
+          active && Array.isArray(data?.skills)
+            ? (data.skills as PartnerSkill[])
+            : []
+        );
+      },
+      (err) => {
+        console.warn('Own driver doc listener warning:', err);
+      }
+    );
+    return unsub;
+  }, [authReady, user]);
+
   // Public Reviews live subscription (bounded)
   useEffect(() => {
     const q = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'), limit(40));
@@ -1262,6 +1292,7 @@ function MainApp() {
               user={user}
               isAdmin={isAdmin}
               isDriver={isDriver}
+              driverSkills={driverSkills}
               orders={allDriverOrders}
               drivers={drivers}
               applications={driverApplications}
