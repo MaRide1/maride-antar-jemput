@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowUpDown,
   Banknote,
   Bike,
   Car,
+  CheckCircle2,
   Crosshair,
+  Download,
   ImagePlus,
   Loader2,
   MapPin,
@@ -13,6 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   buildWhatsAppOrderText,
   calculatePrice,
@@ -32,6 +35,7 @@ import {
   searchLocations,
 } from '../lib/geo';
 import { saveOrderPaymentProof } from '../lib/paymentProof';
+import { generateDynamicQris, STATIC_QRIS } from '../lib/qris';
 import type { Coords, GeoSuggestion, OrderRecord, ServiceId } from '../types';
 import { MapPicker } from './MapPicker';
 
@@ -73,6 +77,7 @@ export function OrderModal({
 }: OrderModalProps) {
   const [serviceName, setServiceName] = useState<ServiceId>(initialService);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('qris');
+  const [hasPaidQris, setHasPaidQris] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [nama, setNama] = useState(defaultName);
@@ -108,12 +113,14 @@ export function OrderModal({
   const jemputTimerRef = useRef<number | null>(null);
   const tujuanTimerRef = useRef<number | null>(null);
   const proofInputRef = useRef<HTMLInputElement | null>(null);
+  const qrisSvgWrapRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setServiceName(initialService);
       setPaymentMethod('qris');
+      setHasPaidQris(false);
       setProofFile(null);
       setProofPreviewUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
@@ -152,8 +159,6 @@ export function OrderModal({
     };
   }, [open]);
 
-  if (!open) return null;
-
   const isRide = isRideService(serviceName);
   const isShop = isShoppingService(serviceName);
   const isTrip = isTripService(serviceName);
@@ -168,6 +173,65 @@ export function OrderModal({
     : parsedJarak > 0
     ? formatRupiah(priceRaw)
     : '—';
+
+  const dynamicQrisValue = useMemo(() => {
+    if (priceRaw <= 0) return '';
+    if (!STATIC_QRIS || STATIC_QRIS.includes('TEMPEL_STRING_QRIS')) return '';
+    try {
+      return generateDynamicQris(priceRaw);
+    } catch {
+      return '';
+    }
+  }, [priceRaw]);
+
+  if (!open) return null;
+
+  const handleDownloadQris = async () => {
+    const svgEl = qrisSvgWrapRef.current?.querySelector('svg');
+    if (dynamicQrisValue && svgEl) {
+      try {
+        const serializer = new XMLSerializer();
+        const svgStr = serializer.serializeToString(svgEl);
+        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const size = 640;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+            ctx.drawImage(img, 32, 32, size - 64, size - 64);
+            const pngUrl = canvas.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = pngUrl;
+            a.download = `qris-maride-${priceRaw}.png`;
+            a.click();
+            onToast('QRIS dinamis berhasil diunduh.');
+          }
+          URL.revokeObjectURL(url);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          onToast('Gagal mengunduh QRIS dinamis.');
+        };
+        img.src = url;
+        return;
+      } catch {
+        // fallback ke gambar statis
+      }
+    }
+
+    const a = document.createElement('a');
+    a.href = '/qris-maride.jpg';
+    a.download = 'qris-maride.jpg';
+    a.click();
+    onToast('QRIS statis MaRide diunduh.');
+  };
 
   const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
@@ -396,7 +460,7 @@ export function OrderModal({
     }
 
     const shouldAttachProof =
-      paymentMethod === 'qris' && Boolean(proofFile) && Boolean(activeUser?.uid);
+      paymentMethod === 'qris' && hasPaidQris && Boolean(proofFile) && Boolean(activeUser?.uid);
     const nowMs = Date.now();
 
     if (paymentMethod === 'qris' && proofFile && !activeUser?.uid) {
@@ -942,6 +1006,7 @@ export function OrderModal({
                 type="button"
                 onClick={() => {
                   setPaymentMethod('cash');
+                  setHasPaidQris(false);
                   clearProofFile();
                 }}
                 className={`flex items-center gap-2.5 p-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
@@ -962,48 +1027,106 @@ export function OrderModal({
               </button>
             </div>
 
-            {/* Private QRIS proof upload (owner + admin only, not in chat) */}
+            {/* Dynamic QRIS generator + download + gated proof upload */}
             {paymentMethod === 'qris' && (
-              <div className="rounded-xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+              <div className="rounded-xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-3.5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                    Bukti Transfer QRIS <span className="font-normal text-slate-400">(opsional, privat)</span>
-                  </span>
-                  {proofFile && (
-                    <button
-                      type="button"
-                      onClick={clearProofFile}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" /> Hapus
-                    </button>
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                      {dynamicQrisValue ? 'QRIS Dinamis MaRide' : 'QRIS Statis MaRide'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {priceRaw > 0
+                        ? `Nominal jasa: ${formatRupiah(priceRaw)}`
+                        : 'Isi jarak dulu untuk nominal otomatis (atau pakai QRIS statis)'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadQris()}
+                    className="h-8 px-3 rounded-lg bg-[#013880] hover:bg-[#00214d] text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Unduh QRIS
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200/80 dark:border-slate-800 p-3 flex flex-col items-center justify-center gap-2">
+                  {dynamicQrisValue ? (
+                    <div ref={qrisSvgWrapRef} className="bg-white p-3 rounded-xl shadow-sm">
+                      <QRCodeSVG value={dynamicQrisValue} size={172} />
+                    </div>
+                  ) : (
+                    <img
+                      src="/qris-maride.jpg"
+                      alt="QRIS MaRide"
+                      className="max-h-48 w-auto rounded-lg object-contain"
+                    />
                   )}
                 </div>
-                <input
-                  ref={proofInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleProofFileChange}
-                  className="hidden"
-                />
+
                 <button
                   type="button"
-                  onClick={() => proofInputRef.current?.click()}
-                  className="w-full min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#013880] dark:hover:border-[#EAA32A] flex items-center justify-center gap-2 cursor-pointer"
+                  onClick={() => {
+                    const next = !hasPaidQris;
+                    setHasPaidQris(next);
+                    if (!next) clearProofFile();
+                  }}
+                  className={`w-full min-h-[40px] px-3 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                    hasPaidQris
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-slate-50 dark:bg-[#0f172a] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
                 >
-                  <ImagePlus className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
-                  {proofFile ? proofFile.name : 'Pilih foto bukti TF (JPG/PNG/WebP)'}
+                  <CheckCircle2 className="w-4 h-4" />
+                  {hasPaidQris
+                    ? 'Sudah bayar QRIS — siap upload bukti TF'
+                    : 'Saya sudah bayar QRIS (buka upload bukti TF)'}
                 </button>
-                {proofPreviewUrl && (
-                  <img
-                    src={proofPreviewUrl}
-                    alt="Preview bukti transfer QRIS"
-                    className="w-full max-h-40 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0f172a]"
-                  />
+
+                {hasPaidQris && (
+                  <div className="pt-1 space-y-2 border-t border-slate-200/70 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        Bukti Transfer QRIS <span className="font-normal text-slate-400">(privat)</span>
+                      </span>
+                      {proofFile && (
+                        <button
+                          type="button"
+                          onClick={clearProofFile}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" /> Hapus
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      ref={proofInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleProofFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => proofInputRef.current?.click()}
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#013880] dark:hover:border-[#EAA32A] flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <ImagePlus className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
+                      {proofFile ? proofFile.name : 'Pilih foto bukti TF (JPG/PNG/WebP)'}
+                    </button>
+                    {proofPreviewUrl && (
+                      <img
+                        src={proofPreviewUrl}
+                        alt="Preview bukti transfer QRIS"
+                        className="w-full max-h-40 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0f172a]"
+                      />
+                    )}
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Disimpan terpisah dari room chat—hanya kamu dan admin yang bisa melihat.
+                    </p>
+                  </div>
                 )}
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Disimpan terpisah dari room chat—hanya kamu dan admin yang bisa melihat.
-                </p>
               </div>
             )}
 
