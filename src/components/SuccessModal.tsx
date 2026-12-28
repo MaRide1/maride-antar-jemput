@@ -1,7 +1,5 @@
-import { ArrowRight, Bell, CheckCircle2, MessageCircle, QrCode } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
-import { formatRupiah, WA_ADMIN_1, WA_ADMIN_2 } from '../lib/constants';
-import { generateDynamicQris, STATIC_QRIS } from '../lib/qris';
+import { ArrowRight, Bell, CheckCircle2, MessageCircle } from 'lucide-react';
+import { WA_ADMIN_1, WA_ADMIN_2 } from '../lib/constants';
 
 interface SuccessModalProps {
   open: boolean;
@@ -17,7 +15,6 @@ interface SuccessModalProps {
 export function SuccessModal({
   open,
   orderId,
-  priceRaw = 0,
   waText,
   savedToCloud,
   onEnableNotif,
@@ -29,12 +26,6 @@ export function SuccessModal({
   const encoded = encodeURIComponent(waText);
   const url1 = `https://api.whatsapp.com/send?phone=${WA_ADMIN_1}&text=${encoded}`;
   const url2 = `https://api.whatsapp.com/send?phone=${WA_ADMIN_2}&text=${encoded}`;
-
-  const isQrisReady =
-    STATIC_QRIS &&
-    !STATIC_QRIS.includes('TEMPEL_STRING_QRIS') &&
-    priceRaw > 0;
-  const dynamicQris = isQrisReady ? generateDynamicQris(priceRaw) : '';
 
   return (
     <div
@@ -51,25 +42,6 @@ export function SuccessModal({
           ID Pesanan: <strong className="text-slate-800 dark:text-slate-200">{orderId}</strong>
           {savedToCloud ? ' · Tersimpan & terlacak' : ' · Tersimpan lokal'}
         </p>
-
-        {/* QRIS Dinamis otomatis */}
-        {isQrisReady && (
-          <div className="mt-4 p-4 rounded-2xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#013880] dark:text-[#EAA32A]">
-              <QrCode className="w-4 h-4" />
-              Scan QRIS (Nominal Otomatis)
-            </div>
-            <div className="bg-white p-3 rounded-xl inline-block shadow-sm">
-              <QRCodeSVG value={dynamicQris} size={180} />
-            </div>
-            <div className="text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
-              {formatRupiah(priceRaw)}
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-              Nominal sudah otomatis terisi saat di-scan pakai m-banking / e-wallet. Kirim bukti bayar ke WA admin ya.
-            </p>
-          </div>
-        )}
 
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-3 mb-4 leading-relaxed">
           Kirim pesananmu ke admin lewat WhatsApp supaya cepat diproses oleh driver.
