@@ -51,6 +51,7 @@ import {
   signOutAccount,
   testConnection,
 } from './lib/firebase';
+import { ensureBuyerAuth } from './lib/paymentProof';
 import {
   isSfxMuted,
   playChime,
@@ -933,9 +934,8 @@ function MainApp() {
 
     if (saveToCloud && !activeUser) {
       try {
-        const cred = await signInAnonymously(auth);
-        activeUser = cred.user;
-        setUser(cred.user);
+        activeUser = await ensureBuyerAuth();
+        setUser(activeUser);
       } catch (err) {
         console.warn('Anonymous sign-in gagal:', err);
       }
@@ -1101,7 +1101,17 @@ function MainApp() {
 
   const handleClaimQrisPayment = useCallback(
     async (order: OrderRecord) => {
-      if (!user || order.source === 'local') return;
+      if (order.source === 'local') return;
+      let activeUser = user || auth.currentUser;
+      if (!activeUser) {
+        try {
+          activeUser = await ensureBuyerAuth();
+          setUser(activeUser);
+        } catch {
+          showToast('Gagal membuat sesi pembayaran. Coba muat ulang halaman.');
+          return;
+        }
+      }
       const now = Date.now();
       await updateDoc(doc(db, 'orders', order.orderId), {
         qrisPaymentStatus: 'buyer_claimed',
@@ -1120,7 +1130,7 @@ function MainApp() {
 
   const handleVerifyQrisPayment = useCallback(
     async (order: OrderRecord) => {
-      if (!user || order.source === 'local' || (!isAdmin && !isDriver)) return;
+      if (!user || order.source === 'local' || !isAdmin) return;
       const now = Date.now();
       await updateDoc(doc(db, 'orders', order.orderId), {
         qrisPaymentStatus: 'verified',
@@ -1176,7 +1186,7 @@ function MainApp() {
       );
       showToast('Pembayaran QRIS terverifikasi & bukti TF dibersihkan.');
     },
-    [user, isAdmin, isDriver, sendOrderChatNotice, showToast]
+    [user, isAdmin, sendOrderChatNotice, showToast]
   );
 
   const handleSaveDriver = async (driver: {

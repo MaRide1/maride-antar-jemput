@@ -7,20 +7,30 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
+  Loader2,
   MessageCircle,
   Navigation,
   Power,
+  QrCode,
   Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserPlus,
   Users,
   Volume2,
   VolumeX,
   Wallet,
+  X,
 } from 'lucide-react';
 import { formatRupiah } from '../lib/constants';
+import {
+  getOrderPaymentProof,
+  verifyQrisAndPurgeProof,
+  type PaymentProofDoc,
+} from '../lib/paymentProof';
 import type {
   DriverApplicationRecord,
   DriverRecord,
@@ -84,6 +94,10 @@ const STAGE_STEPS: { stage: OrderStage; label: string }[] = [
   { stage: 'DALAM PERJALANAN', label: 'Proses' },
   { stage: 'SELESAI', label: 'Selesai' },
 ];
+
+function isQrisPaymentMethod(method?: string): boolean {
+  return (method || '').trim().toLowerCase() === 'qris';
+}
 
 function playIncomingOrderChime() {
   if (typeof window === 'undefined') return;
@@ -286,6 +300,13 @@ export function DriverBoardScreen({
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  // Admin QRIS proof preview state (ephemeral — purged on verify)
+  const [proofModalOrder, setProofModalOrder] = useState<OrderRecord | null>(null);
+  const [proofDoc, setProofDoc] = useState<PaymentProofDoc | null>(null);
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState<string | null>(null);
+  const [proofVerifying, setProofVerifying] = useState(false);
+
   // Order filters & desktop split inspector
   const [orderFilter, setOrderFilter] = useState<'all' | 'incoming' | 'mine' | PartnerSkill>('all');
   const [orderSearch, setOrderSearch] = useState('');
@@ -320,6 +341,49 @@ export function DriverBoardScreen({
         setCopiedKey((prev) => (prev === key ? null : prev));
       }, 1600);
     });
+  };
+
+  const handleOpenProofModal = async (order: OrderRecord) => {
+    if (!isAdmin) return;
+    setProofModalOrder(order);
+    setProofDoc(null);
+    setProofError(null);
+    setProofLoading(true);
+    try {
+      const docData = await getOrderPaymentProof(order.orderId);
+      setProofDoc(docData);
+      if (!docData) {
+        setProofError(
+          'Bukti transfer tidak ditemukan atau sudah otomatis dihapus setelah diverifikasi.'
+        );
+      }
+    } catch {
+      setProofError('Gagal memuat bukti transfer. Periksa koneksi atau rules Firestore.');
+    } finally {
+      setProofLoading(false);
+    }
+  };
+
+  const handleVerifyAndPurgeProof = async () => {
+    if (!isAdmin || !user || !proofModalOrder || proofVerifying) return;
+    setProofVerifying(true);
+    setProofError(null);
+    try {
+      await verifyQrisAndPurgeProof(proofModalOrder.orderId, user.uid);
+      setProofDoc(null);
+      setProofModalOrder(null);
+    } catch {
+      setProofError('Gagal memverifikasi QRIS & menghapus bukti transfer. Coba lagi.');
+    } finally {
+      setProofVerifying(false);
+    }
+  };
+
+  const closeProofModal = () => {
+    if (proofVerifying) return;
+    setProofModalOrder(null);
+    setProofDoc(null);
+    setProofError(null);
   };
 
   const currentDriverRecord = useMemo(
@@ -542,6 +606,9 @@ export function DriverBoardScreen({
       order.status !== 'BATAL';
     const unreadCount = unreadChatByOrderId[order.orderId] || 0;
     const isSelected = !compact && selectedOrder?.orderId === order.orderId;
+    const isQrisOrder = isQrisPaymentMethod(order.paymentMethod);
+    const isQrisVerified = order.qrisPaymentStatus === 'verified';
+    const isQrisLockedForClaim = !isAdmin && isQrisOrder && !isQrisVerified;
 
     return (
       <article
@@ -728,6 +795,49 @@ export function DriverBoardScreen({
           </div>
         </div>
 
+        {/* Admin-Only Private QRIS Proof Panel (Hidden from Partners) */}
+        {isAdmin && isQrisOrder && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200/80 dark:border-slate-800 px-3 py-2.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <QrCode className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+              <div className="text-[11px] min-w-0">
+                <div className="font-bold text-slate-800 dark:text-slate-100">
+                  QRIS Jasa (Privat Admin)
+                </div>
+                <div
+                  className={`font-semibold truncate ${
+                    order.qrisPaymentStatus === 'verified'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : order.qrisPaymentStatus === 'buyer_claimed'
+                      ? 'text-amber-700 dark:text-[#EAA32A]'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {order.qrisPaymentStatus === 'verified'
+                    ? 'Terverifikasi (bukti sudah dihapus)'
+                    : order.qrisPaymentStatus === 'buyer_claimed'
+                    ? 'Menunggu cek bukti TF'
+                    : 'Belum ada bukti TF'}
+                </div>
+              </div>
+            </div>
+
+            {order.qrisPaymentStatus === 'buyer_claimed' && (
+              <button
+                type="button"
+                onClick={() => void handleOpenProofModal(order)}
+                className="h-8 px-3 rounded-lg bg-[#013880] hover:bg-[#00285c] text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Lihat Bukti TF
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Admin Quote Adjuster */}
         {isAdmin && (
           <div
@@ -772,12 +882,13 @@ export function DriverBoardScreen({
           {order.status === 'MENUNGGU DRIVER' && (
             <button
               type="button"
+              disabled={isQrisLockedForClaim}
               onClick={() =>
                 void onClaimOrder(order, driverNameInput.trim() || 'Partner MaRide')
               }
-              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
+              className="flex-1 h-10 px-3 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Ambil Order
+              {isQrisLockedForClaim ? 'Menunggu Verifikasi QRIS' : 'Ambil Order'}
             </button>
           )}
           {order.status === 'DIPICKUP' && isMine && order.stage === 'DIAMBIL' && (
@@ -1790,6 +1901,100 @@ export function DriverBoardScreen({
           </div>
         )}
       </div>
+
+      {/* Admin Ephemeral Payment Proof Preview Modal */}
+      {isAdmin && proofModalOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="proof-modal-title"
+          onClick={closeProofModal}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h2
+                  id="proof-modal-title"
+                  className="text-sm sm:text-base font-extrabold text-[#013880] dark:text-[#EAA32A]"
+                >
+                  Cek Bukti Transfer QRIS
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                  {proofModalOrder.orderId} · {proofModalOrder.customerName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeProofModal}
+                disabled={proofVerifying}
+                aria-label="Tutup preview"
+                className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {proofLoading ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#013880] dark:text-[#EAA32A]" />
+                  <span>Memuat bukti transfer privat...</span>
+                </div>
+              ) : proofDoc?.imageDataUrl ? (
+                <div className="rounded-2xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-slate-800 p-2">
+                  <img
+                    src={proofDoc.imageDataUrl}
+                    alt={`Bukti transfer ${proofModalOrder.orderId}`}
+                    className="w-full max-h-[55vh] object-contain rounded-xl"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 p-4 text-xs text-amber-900 dark:text-amber-200">
+                  {proofError || 'Bukti transfer tidak tersedia.'}
+                </div>
+              )}
+
+              {proofError && proofDoc?.imageDataUrl && (
+                <div className="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 p-3 text-xs text-rose-700 dark:text-rose-300">
+                  {proofError}
+                </div>
+              )}
+
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                Setelah kamu klik <strong>Verifikasi &amp; Hapus Bukti</strong>, status pesanan menjadi <strong>Terverifikasi</strong> dan foto bukti transfer langsung dihapus permanen dari Firestore agar hemat memori database.
+              </p>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={closeProofModal}
+                  disabled={proofVerifying}
+                  className="flex-1 h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  disabled={proofLoading || proofVerifying}
+                  onClick={() => void handleVerifyAndPurgeProof()}
+                  className="flex-[1.5] h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {proofVerifying ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
+                  {proofVerifying ? 'Memproses...' : 'Verifikasi & Hapus Bukti'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

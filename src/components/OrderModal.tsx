@@ -6,9 +6,11 @@ import {
   Bike,
   Car,
   Crosshair,
+  ImagePlus,
   Loader2,
   MapPin,
   QrCode,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -29,6 +31,7 @@ import {
   getSuggestionTitle,
   searchLocations,
 } from '../lib/geo';
+import { saveOrderPaymentProof } from '../lib/paymentProof';
 import type { Coords, GeoSuggestion, OrderRecord, ServiceId } from '../types';
 import { MapPicker } from './MapPicker';
 
@@ -70,6 +73,8 @@ export function OrderModal({
 }: OrderModalProps) {
   const [serviceName, setServiceName] = useState<ServiceId>(initialService);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('qris');
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
   const [nama, setNama] = useState(defaultName);
   const [tiktok, setTiktok] = useState('');
   const [telp, setTelp] = useState(defaultPhone);
@@ -102,12 +107,18 @@ export function OrderModal({
 
   const jemputTimerRef = useRef<number | null>(null);
   const tujuanTimerRef = useRef<number | null>(null);
+  const proofInputRef = useRef<HTMLInputElement | null>(null);
   const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setServiceName(initialService);
       setPaymentMethod('qris');
+      setProofFile(null);
+      setProofPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
       if (defaultName && !nama) setNama(defaultName);
       if (defaultPhone && !telp) setTelp(defaultPhone);
       if (initialPrefill?.destination) {
@@ -125,6 +136,12 @@ export function OrderModal({
     }
     wasOpenRef.current = open;
   }, [open, initialService, initialPrefill, defaultName, defaultPhone, nama, telp]);
+
+  useEffect(() => {
+    return () => {
+      if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+    };
+  }, [proofPreviewUrl]);
 
   useEffect(() => {
     if (!open) return;
@@ -151,6 +168,27 @@ export function OrderModal({
     : parsedJarak > 0
     ? formatRupiah(priceRaw)
     : '—';
+
+  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    if (!file) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      onToast('Format bukti transfer harus JPG, PNG, atau WebP.');
+      e.target.value = '';
+      return;
+    }
+    if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+    setProofFile(file);
+    setProofPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const clearProofFile = () => {
+    if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+    setProofFile(null);
+    setProofPreviewUrl(null);
+    if (proofInputRef.current) proofInputRef.current.value = '';
+  };
 
   const triggerAutoDistance = async (a: Coords, b: Coords, silent = true) => {
     if (a.lat === null || a.lng === null || b.lat === null || b.lng === null) {
@@ -357,6 +395,14 @@ export function OrderModal({
       }
     }
 
+    const shouldAttachProof =
+      paymentMethod === 'qris' && Boolean(proofFile) && Boolean(activeUser?.uid);
+    const nowMs = Date.now();
+
+    if (paymentMethod === 'qris' && proofFile && !activeUser?.uid) {
+      onToast('Bukti TF privat hanya tersimpan jika login Google. Pesanan tetap diproses.');
+    }
+
     const orderPayload: Omit<OrderRecord, 'createdAtMs' | 'source'> = {
       orderId,
       ownerUid: activeUser?.uid || '',
@@ -375,7 +421,13 @@ export function OrderModal({
       adminFee,
       driverPayout,
       paymentMethod,
-      qrisPaymentStatus: paymentMethod === 'qris' ? 'unpaid' : undefined,
+      qrisPaymentStatus:
+        paymentMethod === 'qris'
+          ? shouldAttachProof
+            ? 'buyer_claimed'
+            : 'unpaid'
+          : undefined,
+      qrisClaimedAtMs: shouldAttachProof ? nowMs : undefined,
       status: 'MENUNGGU DRIVER',
       stage: 'WAIT',
       driverUid: '',
@@ -388,6 +440,16 @@ export function OrderModal({
     setIsSubmitting(true);
     try {
       await onSubmitOrder(orderPayload, waText, saveToCloud);
+
+      if (shouldAttachProof && proofFile && activeUser?.uid) {
+        try {
+          await saveOrderPaymentProof(orderId, activeUser.uid, proofFile);
+          onToast('Bukti transfer QRIS tersimpan privat (hanya untuk admin).');
+        } catch (err) {
+          console.error('Upload bukti TF gagal:', err);
+          onToast('Pesanan tersimpan, tapi bukti TF gagal diunggah. Coba kirim ulang di detail order.');
+        }
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -872,13 +934,16 @@ export function OrderModal({
                     QRIS Jasa
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Scan &amp; cek di chat
+                    Scan &amp; cek admin
                   </div>
                 </div>
               </button>
               <button
                 type="button"
-                onClick={() => setPaymentMethod('cash')}
+                onClick={() => {
+                  setPaymentMethod('cash');
+                  clearProofFile();
+                }}
                 className={`flex items-center gap-2.5 p-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
                   paymentMethod === 'cash'
                     ? 'border-[#013880] bg-[#eaf1fa] dark:border-[#EAA32A] dark:bg-[#1e293b]'
@@ -896,6 +961,51 @@ export function OrderModal({
                 </div>
               </button>
             </div>
+
+            {/* Private QRIS proof upload (owner + admin only, not in chat) */}
+            {paymentMethod === 'qris' && (
+              <div className="rounded-xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Bukti Transfer QRIS <span className="font-normal text-slate-400">(opsional, privat)</span>
+                  </span>
+                  {proofFile && (
+                    <button
+                      type="button"
+                      onClick={clearProofFile}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" /> Hapus
+                    </button>
+                  )}
+                </div>
+                <input
+                  ref={proofInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleProofFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => proofInputRef.current?.click()}
+                  className="w-full min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#013880] dark:hover:border-[#EAA32A] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ImagePlus className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
+                  {proofFile ? proofFile.name : 'Pilih foto bukti TF (JPG/PNG/WebP)'}
+                </button>
+                {proofPreviewUrl && (
+                  <img
+                    src={proofPreviewUrl}
+                    alt="Preview bukti transfer QRIS"
+                    className="w-full max-h-40 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0f172a]"
+                  />
+                )}
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Disimpan terpisah dari room chat—hanya kamu dan admin yang bisa melihat.
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>
