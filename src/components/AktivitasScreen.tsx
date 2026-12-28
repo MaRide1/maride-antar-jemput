@@ -1,4 +1,13 @@
-import { Check, Clock, MessageCircle, RefreshCw, RotateCcw, Star, X } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  MessageCircle,
+  QrCode,
+  RefreshCw,
+  RotateCcw,
+  Star,
+  X,
+} from 'lucide-react';
 import { buildWhatsAppOrderText, WA_ADMIN_1 } from '../lib/constants';
 import type { OrderRecord, OrderStage, ServiceId } from '../types';
 
@@ -12,6 +21,7 @@ interface AktivitasScreenProps {
   onRepeatOrder: (serviceId: ServiceId) => void;
   onSignIn: () => void;
   onOpenChat?: (order: OrderRecord) => void;
+  onOpenQris?: (order: OrderRecord) => void;
 }
 
 const STEPS: { key: OrderStage; label: string }[] = [
@@ -30,6 +40,15 @@ const STAGE_INDEX: Record<OrderStage, number> = {
   SELESAI: 5,
   BATAL: 0,
 };
+
+function isQrisRelevantOrder(order: OrderRecord): boolean {
+  const hay = `${order.serviceName || ''} ${order.notes || ''} ${
+    order.paymentMethod || ''
+  }`.toLowerCase();
+  return (
+    hay.includes('qris') || hay.includes('jastip') || hay.includes('belanja')
+  );
+}
 
 function getStatusBadge(order: OrderRecord): {
   label: string;
@@ -90,6 +109,7 @@ export function AktivitasScreen({
   onRepeatOrder,
   onSignIn,
   onOpenChat,
+  onOpenQris,
 }: AktivitasScreenProps) {
   return (
     <div className="animate-fade-in pb-24 lg:pb-12">
@@ -170,6 +190,11 @@ export function AktivitasScreen({
                 order.source === 'cloud' &&
                 order.status !== 'BATAL' &&
                 (order.status === 'DIPICKUP' || order.status === 'SELESAI');
+              const canOpenQris =
+                Boolean(onOpenQris) &&
+                order.status !== 'BATAL' &&
+                order.qrisPaymentStatus !== 'verified' &&
+                isQrisRelevantOrder(order);
               const unreadCount = unreadChatByOrderId[order.orderId] || 0;
 
               const badgeClasses =
@@ -291,6 +316,20 @@ export function AktivitasScreen({
 
                   {/* Actions */}
                   <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
+                    {canOpenQris && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenQris?.(order)}
+                        className="h-10 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-950/80 text-amber-900 dark:text-[#EAA32A] border border-amber-200/80 dark:border-amber-800/70 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>
+                          {order.qrisPaymentStatus === 'buyer_claimed'
+                            ? 'Cek QRIS (Menunggu)'
+                            : 'Lihat QRIS'}
+                        </span>
+                      </button>
+                    )}
                     {order.stage === 'SELESAI' && (
                       <button
                         type="button"
