@@ -943,17 +943,20 @@ function MainApp() {
 
     if (saveToCloud && activeUser) {
       const path = 'orders';
-      try {
-        await setDoc(doc(db, path, order.orderId), {
+      const cleanedOrder = Object.fromEntries(
+        Object.entries({
           ...order,
           ownerUid: activeUser.uid,
           isGuest: Boolean(activeUser.isAnonymous),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        }).filter(([, value]) => value !== undefined)
+      );
+      try {
+        await setDoc(doc(db, path, order.orderId), cleanedOrder);
         cloudSaved = true;
       } catch (err) {
-        console.warn('Cloud order save fallback to local:', err);
+        console.error('Cloud order save fallback to local:', err);
         showToast('Gagal menyimpan ke server, tetap lanjut ke WhatsApp ya.');
       }
     }
@@ -1139,7 +1142,6 @@ function MainApp() {
         updatedAt: serverTimestamp(),
       });
 
-      // Bersihkan lampiran bukti TF sementara di subcollection messages agar hemat Firestore
       try {
         const msgsSnap = await getDocs(
           collection(db, 'orders', order.orderId, 'messages')
@@ -1373,7 +1375,6 @@ function MainApp() {
     <div className="min-h-dvh bg-[#dfe6f0] dark:bg-[#020617] text-[#1e293b] dark:text-[#e2e8f0]">
       <SplashScreen />
 
-      {/* Desktop Top Navigation Bar (Strict 3-zone contract) */}
       <header className="hidden lg:flex sticky top-0 z-40 items-center justify-between gap-8 px-8 h-16 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <button
           type="button"
@@ -1419,9 +1420,7 @@ function MainApp() {
         </button>
       </header>
 
-      {/* Main Responsive App Canvas */}
       <div className="mx-auto w-full max-w-6xl min-h-dvh lg:min-h-[calc(100dvh-64px)] bg-[#f2f5fa] dark:bg-[#0f172a] shadow-2xl shadow-slate-900/10 lg:shadow-none">
-        {/* Live Active Order Banner */}
         {activeLiveOrder && activeTab !== 'aktivitas' && (
           <button
             type="button"
@@ -1551,7 +1550,6 @@ function MainApp() {
         </main>
       </div>
 
-      {/* Mobile & Tablet Fixed Bottom Nav */}
       <nav
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-[#1e293b]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 grid grid-cols-5 items-center pb-[env(safe-area-inset-bottom,0px)]"
         aria-label="Navigasi bawah"
@@ -1588,7 +1586,6 @@ function MainApp() {
         })}
       </nav>
 
-      {/* Order Form Sheet */}
       <OrderModal
         open={orderModalOpen}
         initialService={orderService}
@@ -1605,7 +1602,6 @@ function MainApp() {
         onToast={showToast}
       />
 
-      {/* Order Room Chat Modal (Buyer, Driver, & Admin) */}
       <OrderChatModal
         open={Boolean(chatOrder)}
         order={chatOrder}
@@ -1622,15 +1618,18 @@ function MainApp() {
         onVerifyQris={handleVerifyQrisPayment}
       />
 
-      {/* Read-only QRIS Info Modal (Accessible from Aktivitas) */}
       <QrisInfoModal
         open={Boolean(qrisInfoOrder)}
         order={qrisInfoOrder}
         qrisImageUrl={DEFAULT_QRIS_IMAGE_URL}
+        isAdmin={isAdmin}
+        isOwner={Boolean(
+          qrisInfoOrder && user && qrisInfoOrder.ownerUid === user.uid
+        )}
         onClose={() => setQrisInfoOrder(null)}
+        onToast={showToast}
       />
 
-      {/* WhatsApp Handoff Success Modal */}
       <SuccessModal
         open={successInfo.open}
         orderId={successInfo.orderId}
@@ -1645,7 +1644,6 @@ function MainApp() {
         onClose={() => setSuccessInfo((s) => ({ ...s, open: false }))}
       />
 
-      {/* Toast Notification */}
       {toastMsg && (
         <div
           role="status"
