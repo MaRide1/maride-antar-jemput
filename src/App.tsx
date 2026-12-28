@@ -8,6 +8,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -35,6 +36,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { OpenTripScreen } from './components/OpenTripScreen';
 import { OrderChatModal } from './components/OrderChatModal';
 import { OrderModal, type OrderPrefill } from './components/OrderModal';
+import { QrisInfoModal } from './components/QrisInfoModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SuccessModal } from './components/SuccessModal';
 import { TarifScreen } from './components/TarifScreen';
@@ -73,6 +75,7 @@ const PROFILE_NAME_KEY = 'maride_nama';
 const PROFILE_PHONE_KEY = 'maride_wa';
 const DARK_MODE_KEY = 'maride_dark';
 const ORDER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_QRIS_IMAGE_URL = '/qris-maride.jpg';
 
 function buildOrderExpireAtTimestamp(): Timestamp {
   return Timestamp.fromMillis(Date.now() + ORDER_TTL_MS);
@@ -272,6 +275,7 @@ function MainApp() {
 
   // Order Room Chat Modal & Unread Badge Counter
   const [chatOrder, setChatOrder] = useState<OrderRecord | null>(null);
+  const [qrisInfoOrder, setQrisInfoOrder] = useState<OrderRecord | null>(null);
   const [unreadChatByOrderId, setUnreadChatByOrderId] = useState<Record<string, number>>({});
   const openChatOrderIdRef = useRef<string | null>(null);
   const chatSeenRef = useRef<Record<string, Set<string>>>({});
@@ -298,6 +302,10 @@ function MainApp() {
       return next;
     });
     setChatOrder(order);
+  }, []);
+
+  const handleOpenQris = useCallback((order: OrderRecord) => {
+    setQrisInfoOrder(order);
   }, []);
 
   // Toast
@@ -1120,6 +1128,42 @@ function MainApp() {
         qrisVerifiedByUid: user.uid,
         updatedAt: serverTimestamp(),
       });
+
+      // Bersihkan lampiran bukti TF sementara di subcollection messages agar hemat Firestore
+      try {
+        const msgsSnap = await getDocs(
+          collection(db, 'orders', order.orderId, 'messages')
+        );
+        const cleanupTasks: Promise<void>[] = [];
+        msgsSnap.forEach((msgDoc) => {
+          const data = msgDoc.data() as Record<string, unknown>;
+          const hasImage = Boolean(
+            data.imageUrl || data.imageBase64 || data.attachmentUrl
+          );
+          if (!hasImage) return;
+          const updates: Record<string, unknown> = {
+            imageUrl: deleteField(),
+            imageBase64: deleteField(),
+            attachmentUrl: deleteField(),
+            proofCleared: true,
+          };
+          if (!data.text || String(data.text).trim() === '') {
+            updates.text = 'Bukti transfer telah diverifikasi & dihapus sementara.';
+          }
+          cleanupTasks.push(updateDoc(msgDoc.ref, updates));
+        });
+        if (cleanupTasks.length > 0) {
+          await Promise.allSettled(cleanupTasks);
+        }
+      } catch (err) {
+        console.warn('Pembersihan bukti TF sementara dilewati:', err);
+      }
+
+      await sendOrderChatNotice(
+        order,
+        'Pembayaran QRIS terverifikasi. Lampiran bukti transfer sementara sudah dibersihkan.'
+      );
+
       setChatOrder((prev) =>
         prev && prev.orderId === order.orderId
           ? {
@@ -1130,9 +1174,9 @@ function MainApp() {
             }
           : prev
       );
-      showToast('Pembayaran QRIS terverifikasi.');
+      showToast('Pembayaran QRIS terverifikasi & bukti TF dibersihkan.');
     },
-    [user, isAdmin, isDriver, showToast]
+    [user, isAdmin, isDriver, sendOrderChatNotice, showToast]
   );
 
   const handleSaveDriver = async (driver: {
@@ -1428,6 +1472,7 @@ function MainApp() {
               onRepeatOrder={openOrderModal}
               onSignIn={handleSignInGoogle}
               onOpenChat={handleOpenChat}
+              onOpenQris={handleOpenQris}
             />
           )}
           {activeTab === 'ulasan' && (
@@ -1560,10 +1605,19 @@ function MainApp() {
         driverDisplayName={
           drivers.find((d) => d.uid === user?.uid)?.name || user?.displayName || undefined
         }
+        qrisImageUrl={DEFAULT_QRIS_IMAGE_URL}
         onClose={() => setChatOrder(null)}
         onToast={showToast}
         onClaimQris={handleClaimQrisPayment}
         onVerifyQris={handleVerifyQrisPayment}
+      />
+
+      {/* Read-only QRIS Info Modal (Accessible from Aktivitas) */}
+      <QrisInfoModal
+        open={Boolean(qrisInfoOrder)}
+        order={qrisInfoOrder}
+        qrisImageUrl={DEFAULT_QRIS_IMAGE_URL}
+        onClose={() => setQrisInfoOrder(null)}
       />
 
       {/* WhatsApp Handoff Success Modal */}

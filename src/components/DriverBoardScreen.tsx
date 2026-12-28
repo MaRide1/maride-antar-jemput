@@ -602,7 +602,8 @@ export function DriverBoardScreen({
             </div>
             {order.driverPayout > 0 && (
               <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
-                Jatah 85%: {formatRupiah(order.driverPayout)}
+                {isAdmin ? `Partner (85%): ` : `Pendapatan: `}
+                {formatRupiah(order.driverPayout)}
               </div>
             )}
           </div>
@@ -1081,7 +1082,7 @@ export function DriverBoardScreen({
 
           <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Jatah Hari Ini
+              Pendapatan Hari Ini
             </div>
             <div className="text-lg sm:text-xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
               {formatRupiah(earningsSummary.todayPayout)}
@@ -1313,7 +1314,7 @@ export function DriverBoardScreen({
         {/* TAB 2: PENDAPATAN */}
         {activeTab === 'earnings' && (
           <div className="space-y-4">
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <section className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3`}>
               <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
                 <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <Wallet className="w-3.5 h-3.5 text-emerald-600" />
@@ -1329,7 +1330,7 @@ export function DriverBoardScreen({
 
               <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Rekap 7 Hari (85%)
+                  {isAdmin ? 'Rekap Partner 7 Hari (85%)' : 'Rekap 7 Hari'}
                 </div>
                 <div className="text-xl font-extrabold text-[#013880] dark:text-[#EAA32A] mt-1 tabular-nums">
                   {formatRupiah(earningsSummary.weekPayout)}
@@ -1339,19 +1340,19 @@ export function DriverBoardScreen({
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
-                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {isAdmin ? 'Fee Admin 7 Hari (15%)' : 'Estimasi Setoran Fee (15%)'}
+              {isAdmin && (
+                <div className="bg-white dark:bg-[#111827] rounded-2xl p-4 border border-slate-200/90 dark:border-slate-800">
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Fee Admin 7 Hari (15%)
+                  </div>
+                  <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
+                    {formatRupiah(earningsSummary.weekAdminFee)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Omzet jasa: {formatRupiah(earningsSummary.weekGross)}
+                  </div>
                 </div>
-                <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1 tabular-nums">
-                  {formatRupiah(earningsSummary.weekAdminFee)}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {isAdmin
-                    ? `Omzet jasa: ${formatRupiah(earningsSummary.weekGross)}`
-                    : 'Untuk order cash, setor berkala ke admin'}
-                </div>
-              </div>
+              )}
             </section>
 
             <section className="bg-white dark:bg-[#111827] rounded-2xl p-5 border border-slate-200/90 dark:border-slate-800">
@@ -1389,7 +1390,8 @@ export function DriverBoardScreen({
                             {formatRupiah(day.payout)}
                           </span>
                           <span className="text-slate-500 dark:text-slate-400 ml-2">
-                            ({day.count} order · fee {formatRupiah(day.adminFee)})
+                            ({day.count} order
+                            {isAdmin ? ` · fee ${formatRupiah(day.adminFee)}` : ''})
                           </span>
                         </div>
                       </div>

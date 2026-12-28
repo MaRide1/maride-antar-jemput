@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowUpDown,
+  Banknote,
   Bike,
   Car,
   Crosshair,
   Loader2,
   MapPin,
+  QrCode,
   X,
 } from 'lucide-react';
 import {
@@ -34,6 +36,8 @@ export interface OrderPrefill {
   destination?: string;
   notes?: string;
 }
+
+type PaymentMethodOption = 'cash' | 'qris';
 
 interface OrderModalProps {
   open: boolean;
@@ -65,10 +69,12 @@ export function OrderModal({
   onToast,
 }: OrderModalProps) {
   const [serviceName, setServiceName] = useState<ServiceId>(initialService);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodOption>('qris');
   const [nama, setNama] = useState(defaultName);
   const [tiktok, setTiktok] = useState('');
   const [telp, setTelp] = useState(defaultPhone);
   const [alamat, setAlamat] = useState('');
+  const [patokanAlamat, setPatokanAlamat] = useState('');
   const [tujuan, setTujuan] = useState('');
   const [jarak, setJarak] = useState('');
   const [jarakHint, setJarakHint] = useState('');
@@ -101,6 +107,7 @@ export function OrderModal({
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       setServiceName(initialService);
+      setPaymentMethod('qris');
       if (defaultName && !nama) setNama(defaultName);
       if (defaultPhone && !telp) setTelp(defaultPhone);
       if (initialPrefill?.destination) {
@@ -109,6 +116,9 @@ export function OrderModal({
       if (initialPrefill?.notes) {
         setNotes(initialPrefill.notes);
       }
+      setPatokanAlamat('');
+      setKendalaMotor('');
+      setSejakKapan('');
       setActiveMapMode(null);
       setJemputSuggs([]);
       setTujuanSuggs([]);
@@ -164,34 +174,32 @@ export function OrderModal({
     }
   };
 
-  const handleAlamatChange = (val: string) => {
-    setAlamat(val);
-    if (jemputTimerRef.current) window.clearTimeout(jemputTimerRef.current);
+  const scheduleLocationSearch = (mode: 'jemput' | 'tujuan', val: string) => {
+    const timerRef = mode === 'jemput' ? jemputTimerRef : tujuanTimerRef;
+    const setSuggs = mode === 'jemput' ? setJemputSuggs : setTujuanSuggs;
+    const setSearching = mode === 'jemput' ? setIsSearchingJemput : setIsSearchingTujuan;
+
+    if (timerRef.current) window.clearTimeout(timerRef.current);
     if (val.trim().length < 2) {
-      setJemputSuggs([]);
+      setSuggs([]);
       return;
     }
-    jemputTimerRef.current = window.setTimeout(async () => {
-      setIsSearchingJemput(true);
+    timerRef.current = window.setTimeout(async () => {
+      setSearching(true);
       const res = await searchLocations(val);
-      setJemputSuggs(res);
-      setIsSearchingJemput(false);
-    }, 380);
+      setSuggs(res);
+      setSearching(false);
+    }, 320);
+  };
+
+  const handleAlamatChange = (val: string) => {
+    setAlamat(val);
+    scheduleLocationSearch('jemput', val);
   };
 
   const handleTujuanChange = (val: string) => {
     setTujuan(val);
-    if (tujuanTimerRef.current) window.clearTimeout(tujuanTimerRef.current);
-    if (val.trim().length < 2) {
-      setTujuanSuggs([]);
-      return;
-    }
-    tujuanTimerRef.current = window.setTimeout(async () => {
-      setIsSearchingTujuan(true);
-      const res = await searchLocations(val);
-      setTujuanSuggs(res);
-      setIsSearchingTujuan(false);
-    }, 380);
+    scheduleLocationSearch('tujuan', val);
   };
 
   const handlePickSuggestion = (mode: 'jemput' | 'tujuan', item: GeoSuggestion) => {
@@ -224,6 +232,9 @@ export function OrderModal({
     setTujuanCoords(prevJ);
     setJemputSuggs([]);
     setTujuanSuggs([]);
+    if (prevT.lat !== null && prevJ.lat !== null) {
+      triggerAutoDistance(prevT, prevJ, true);
+    }
     onToast('Lokasi jemput & tujuan ditukar');
   };
 
@@ -241,9 +252,7 @@ export function OrderModal({
           `Lokasi saya (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)})`
         );
         setActiveMapMode('jemput');
-        onToast(
-          `Titik GPS akurat tersimpan (±${Math.round(pos.coords.accuracy)} m)`
-        );
+        onToast(`Titik GPS akurat tersimpan (±${Math.round(pos.coords.accuracy)} m)`);
         if (tujuanCoords.lat !== null) {
           triggerAutoDistance(coords, tujuanCoords, true);
         }
@@ -284,6 +293,7 @@ export function OrderModal({
     const cleanName = nama.trim().slice(0, 80);
     const cleanPhone = telp.trim().slice(0, 24);
     const cleanAlamat = alamat.trim().slice(0, 300);
+    const cleanPatokan = patokanAlamat.trim().slice(0, 140);
     const cleanTujuan = isTrip
       ? (initialPrefill?.destination || tujuan || 'Open Trip').trim().slice(0, 300)
       : isOnSite
@@ -299,11 +309,24 @@ export function OrderModal({
       return;
     }
 
-    let finalNotes = notes.trim();
-    if (isOnSite) {
-      finalNotes = `KENDALA: ${kendalaMotor.trim() || '-'}\nSEJAK: ${sejakKapan.trim() || '-'}\nCatatan: ${finalNotes || '-'}`;
+    const noteParts: string[] = [];
+    if (cleanPatokan) {
+      noteParts.push(`Patokan/No. Rumah: ${cleanPatokan}`);
     }
-    finalNotes = finalNotes.slice(0, 1000);
+    if (isOnSite) {
+      noteParts.push(`KENDALA: ${kendalaMotor.trim() || '-'}`);
+      noteParts.push(`SEJAK: ${sejakKapan.trim() || '-'}`);
+    }
+    noteParts.push(`Pembayaran jasa: ${paymentMethod === 'cash' ? 'Cash' : 'QRIS'}`);
+    if (isShop || isTrip) {
+      noteParts.push('Catatan: Tarif ini jasa saja; barang/toko/parkir terpisah di chat.');
+    } else {
+      noteParts.push('Catatan: Parkir (jika ada) menyesuaikan lokasi.');
+    }
+    if (notes.trim()) {
+      noteParts.push(`Catatan: ${notes.trim()}`);
+    }
+    const finalNotes = noteParts.join('\n').slice(0, 1000);
 
     const pickupTime = [tanggal, waktu].filter(Boolean).join(' · ') || 'Segera';
     let mapsLink = 'Manual / Tidak Pin GPS';
@@ -351,6 +374,8 @@ export function OrderModal({
       priceRaw,
       adminFee,
       driverPayout,
+      paymentMethod,
+      qrisPaymentStatus: paymentMethod === 'qris' ? 'unpaid' : undefined,
       status: 'MENUNGGU DRIVER',
       stage: 'WAIT',
       driverUid: '',
@@ -399,6 +424,18 @@ export function OrderModal({
 
         {/* Scrollable body */}
         <div className="overflow-y-auto px-5 py-4 space-y-4 flex-1">
+          {/* Announcement for Jastip / Food / Trip */}
+          {(isShop || isTrip) && (
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/60 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-950 dark:text-amber-200 space-y-1">
+              <p className="font-extrabold text-[#013880] dark:text-[#EAA32A]">
+                Info Jasa Saja (Bukan Harga Barang/Makanan)
+              </p>
+              <p>
+                Order ini untuk <strong>jasa antar/titip saja</strong>. Harga barang/makanan dibayar terpisah lewat <strong>QRIS toko / nota</strong> yang dikirim partner di room chat. Biaya parkir (jika ada) menyesuaikan lokasi.
+              </p>
+            </div>
+          )}
+
           {/* Step 1 */}
           <div className="bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200/80 dark:border-slate-700 rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-2.5 text-sm font-extrabold text-[#013880] dark:text-[#EAA32A]">
@@ -528,6 +565,7 @@ export function OrderModal({
                       } else {
                         handleAlamatChange(loc);
                       }
+                      onToast(`Mencari saran rute untuk ${loc}...`);
                     }}
                     className="flex-none px-3 py-1.5 rounded-lg bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#013880] dark:hover:border-[#EAA32A] transition-colors whitespace-nowrap cursor-pointer"
                   >
@@ -558,11 +596,10 @@ export function OrderModal({
                     Aturan Jastip &amp; Antre
                   </p>
                   <p>
-                    • <strong>Harga barang</strong> dibayar konsumen langsung via{' '}
-                    <strong>QRIS / transfer</strong> (mengacu nota di room chat), bukan talangan cash driver.
+                    - <strong>Jasa antar/titip</strong> bisa Cash atau QRIS. <strong>Harga barang</strong> dibayar di room chat via QRIS toko / nota.
                   </p>
                   <p>
-                    • <strong>Batas waktu tunggu gratis 15 menit.</strong> Jika resto/toko antre lebih lama, driver akan konfirmasi biaya tunggu di chat sebelum lanjut.
+                    - <strong>Gratis tunggu 15 menit.</strong> Jika antre lebih lama atau ada parkir, driver konfirmasi di chat.
                   </p>
                 </div>
               </>
@@ -643,6 +680,21 @@ export function OrderModal({
                   Lokasi saya
                 </button>
               </div>
+            </div>
+
+            {/* Single optional landmark/house number field */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                Patokan / No. Rumah <span className="font-normal text-slate-400">(opsional)</span>
+              </label>
+              <input
+                type="text"
+                value={patokanAlamat}
+                onChange={(e) => setPatokanAlamat(e.target.value)}
+                placeholder="Misal: Gang 2 No. 14, pagar hitam / lantai 2"
+                maxLength={140}
+                className="w-full min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#013880]/40"
+              />
             </div>
 
             {/* Dynamic On-Site Service Fields */}
@@ -800,8 +852,51 @@ export function OrderModal({
               <span className="w-6 h-6 rounded-full bg-[#013880] dark:bg-[#EAA32A] text-white dark:text-[#0f172a] text-xs flex items-center justify-center shrink-0">
                 3
               </span>
-              Jadwal &amp; catatan
+              Pembayaran jasa, jadwal &amp; catatan
             </div>
+
+            {/* Payment method for service fee (all services) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('qris')}
+                className={`flex items-center gap-2.5 p-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
+                  paymentMethod === 'qris'
+                    ? 'border-[#013880] bg-[#eaf1fa] dark:border-[#EAA32A] dark:bg-[#1e293b]'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e293b]'
+                }`}
+              >
+                <QrCode className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    QRIS Jasa
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Scan &amp; cek di chat
+                  </div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMethod('cash')}
+                className={`flex items-center gap-2.5 p-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
+                  paymentMethod === 'cash'
+                    ? 'border-[#013880] bg-[#eaf1fa] dark:border-[#EAA32A] dark:bg-[#1e293b]'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e293b]'
+                }`}
+              >
+                <Banknote className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    Cash Jasa
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Bayar ke driver
+                  </div>
+                </div>
+              </button>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
