@@ -25,6 +25,7 @@ interface DriverBoardScreenProps {
   user: User | null;
   isAdmin: boolean;
   isDriver: boolean;
+  isDriverSuspended?: boolean;
   driverSkills?: PartnerSkill[];
   orders: OrderRecord[];
   drivers: DriverRecord[];
@@ -194,6 +195,7 @@ export function DriverBoardScreen({
   user,
   isAdmin,
   isDriver,
+  isDriverSuspended = false,
   driverSkills,
   orders,
   drivers,
@@ -374,6 +376,45 @@ export function DriverBoardScreen({
               className="mt-5 w-full h-11 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white text-sm font-semibold cursor-pointer transition-colors"
             >
               Masuk dengan Google
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin && isDriverSuspended) {
+    return (
+      <div className="animate-fade-in pb-24 lg:pb-12">
+        <header className="relative overflow-hidden bg-[#013880] text-white px-5 sm:px-7 py-6 rounded-b-3xl lg:rounded-2xl lg:mx-6 lg:mt-6 border border-transparent lg:border-slate-200/20 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/15 flex items-center justify-center cursor-pointer transition-colors"
+            aria-label="Kembali"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight">Papan Partner</h1>
+        </header>
+        <div className="px-4 sm:px-6 mt-6 max-w-md mx-auto">
+          <div className="bg-white dark:bg-[#111827] rounded-2xl p-6 text-center border border-rose-200/80 dark:border-rose-800/60 space-y-3">
+            <ShieldCheck className="w-10 h-10 text-rose-500 mx-auto" />
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Akun Partner Dinonaktifkan
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Akses partner untuk akun ini sedang dinonaktifkan oleh admin. Kamu tidak dapat menerima order atau mendaftar ulang sebagai partner.
+            </p>
+            <div className="bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-800 dark:text-slate-200 break-all select-all">
+              {user.uid}
+            </div>
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+            >
+              Kembali ke Akun
             </button>
           </div>
         </div>

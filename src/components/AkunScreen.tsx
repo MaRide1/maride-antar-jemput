@@ -30,6 +30,7 @@ interface AkunScreenProps {
   user: User | null;
   isAdmin: boolean;
   isDriver: boolean;
+  isDriverSuspended?: boolean;
   localName: string;
   localPhone: string;
   darkMode: boolean;
@@ -382,6 +383,7 @@ export function AkunScreen({
   user,
   isAdmin,
   isDriver,
+  isDriverSuspended = false,
   localName,
   localPhone,
   darkMode,
@@ -396,7 +398,15 @@ export function AkunScreen({
 }: AkunScreenProps) {
   const displayName = user?.displayName || localName || 'Pelanggan';
   const subtitle = user?.email || localPhone || 'Belum masuk akun';
-  const roleLabel = isAdmin ? 'ADMIN' : isDriver ? 'PARTNER' : user ? 'MEMBER' : 'GUEST';
+  const roleLabel = isAdmin
+    ? 'ADMIN'
+    : isDriver
+    ? 'PARTNER'
+    : isDriverSuspended
+    ? 'NONAKTIF'
+    : user
+    ? 'MEMBER'
+    : 'GUEST';
 
   const { canPromptInstall, isInstalled, isInstalling, isIosSafari, promptInstall } =
     useInstallPrompt();
@@ -421,6 +431,7 @@ export function AkunScreen({
   };
 
   const handleOpenApply = () => {
+    if (isDriverSuspended) return;
     if (!user) {
       onSignIn();
       return;
@@ -440,7 +451,7 @@ export function AkunScreen({
 
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || submitting) return;
+    if (!user || submitting || isDriverSuspended) return;
 
     if (skills.length === 0) {
       setSkillError('Pilih minimal 1 keahlian / peran partner.');
@@ -516,7 +527,13 @@ export function AkunScreen({
           <h1 className="text-base lg:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Akun
           </h1>
-          <span className="px-2 py-0.5 text-[10px] font-semibold tracking-wider rounded bg-[#013880]/10 text-[#013880] dark:bg-[#EAA32A]/15 dark:text-[#EAA32A]">
+          <span
+            className={`px-2 py-0.5 text-[10px] font-semibold tracking-wider rounded ${
+              isDriverSuspended && !isAdmin
+                ? 'bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800/70'
+                : 'bg-[#013880]/10 text-[#013880] dark:bg-[#EAA32A]/15 dark:text-[#EAA32A]'
+            }`}
+          >
             {roleLabel}
           </span>
         </div>
@@ -772,6 +789,23 @@ export function AkunScreen({
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
+            ) : isDriverSuspended ? (
+              <button
+                type="button"
+                onClick={() => onGoTab('chat')}
+                className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-rose-50/60 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"
+              >
+                <Bike className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-rose-700 dark:text-rose-400">
+                    Akun Partner Dinonaktifkan
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Hubungi admin untuk informasi pengaktifan kembali
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-rose-400 shrink-0" />
+              </button>
             ) : (
               <button
                 type="button"
@@ -800,7 +834,7 @@ export function AkunScreen({
         </footer>
       </div>
 
-      {applyOpen && user && (
+      {applyOpen && user && !isDriverSuspended && (
         <PartnerApplySheet
           user={user}
           fullName={fullName}

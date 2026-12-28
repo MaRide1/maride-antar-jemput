@@ -148,6 +148,7 @@ function MainApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
+  const [isDriverSuspended, setIsDriverSuspended] = useState(false);
   const [driverSkills, setDriverSkills] = useState<PartnerSkill[]>([]);
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -279,22 +280,27 @@ function MainApp() {
       if (nextUser && !nextUser.isAnonymous) {
         try {
           const driverSnap = await getDoc(doc(db, 'drivers', nextUser.uid));
-          if (driverSnap.exists() && driverSnap.data()?.active === true) {
+          if (driverSnap.exists()) {
             const data = driverSnap.data();
-            setIsDriver(true);
+            const active = data?.active === true;
+            setIsDriver(active);
+            setIsDriverSuspended(!active);
             setDriverSkills(
-              Array.isArray(data?.skills) ? (data.skills as PartnerSkill[]) : []
+              active && Array.isArray(data?.skills) ? (data.skills as PartnerSkill[]) : []
             );
           } else {
             setIsDriver(false);
+            setIsDriverSuspended(false);
             setDriverSkills([]);
           }
         } catch {
           setIsDriver(false);
+          setIsDriverSuspended(false);
           setDriverSkills([]);
         }
       } else {
         setIsDriver(false);
+        setIsDriverSuspended(false);
         setDriverSkills([]);
       }
       setAuthReady(true);
@@ -313,12 +319,14 @@ function MainApp() {
       (snap) => {
         if (!snap.exists()) {
           setIsDriver(false);
+          setIsDriverSuspended(false);
           setDriverSkills([]);
           return;
         }
         const data = snap.data();
         const active = Boolean(data?.active);
         setIsDriver(active);
+        setIsDriverSuspended(!active);
         setDriverSkills(
           active && Array.isArray(data?.skills)
             ? (data.skills as PartnerSkill[])
@@ -768,6 +776,7 @@ function MainApp() {
   const handleSignOut = async () => {
     await signOutAccount();
     setIsDriver(false);
+    setIsDriverSuspended(false);
     setDriverSkills([]);
     showToast('Berhasil keluar akun');
   };
@@ -989,8 +998,9 @@ function MainApp() {
       }
       if (user && driver.uid === user.uid) {
         setIsDriver(driver.active);
+        setIsDriverSuspended(!driver.active);
         if (Array.isArray(driver.skills)) {
-          setDriverSkills(driver.skills);
+          setDriverSkills(driver.active ? driver.skills : []);
         }
       }
       showToast(`Partner ${driver.name} disimpan`);
@@ -1274,6 +1284,7 @@ function MainApp() {
               user={user}
               isAdmin={isAdmin}
               isDriver={isDriver}
+              isDriverSuspended={isDriverSuspended}
               localName={localName}
               localPhone={localPhone}
               darkMode={darkMode}
@@ -1292,6 +1303,7 @@ function MainApp() {
               user={user}
               isAdmin={isAdmin}
               isDriver={isDriver}
+              isDriverSuspended={isDriverSuspended}
               driverSkills={driverSkills}
               orders={allDriverOrders}
               drivers={drivers}
