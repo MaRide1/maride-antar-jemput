@@ -5,6 +5,7 @@ import type { OrderRecord, OrderStage, ServiceId } from '../types';
 interface AktivitasScreenProps {
   orders: OrderRecord[];
   isSignedIn: boolean;
+  unreadChatByOrderId?: Record<string, number>;
   onRefresh: () => void;
   onCancelOrder: (order: OrderRecord) => void;
   onReviewOrder: (order: OrderRecord) => void;
@@ -82,6 +83,7 @@ function getStatusBadge(order: OrderRecord): {
 export function AktivitasScreen({
   orders,
   isSignedIn,
+  unreadChatByOrderId = {},
   onRefresh,
   onCancelOrder,
   onReviewOrder,
@@ -168,6 +170,7 @@ export function AktivitasScreen({
                 order.source === 'cloud' &&
                 order.status !== 'BATAL' &&
                 (order.status === 'DIPICKUP' || order.status === 'SELESAI');
+              const unreadCount = unreadChatByOrderId[order.orderId] || 0;
 
               const badgeClasses =
                 statusInfo.tone === 'ok'
@@ -305,7 +308,12 @@ export function AktivitasScreen({
                         className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        Chat Driver
+                        <span>Chat Driver</span>
+                        {unreadCount > 0 && (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                            {unreadCount > 9 ? '9+' : unreadCount}
+                          </span>
+                        )}
                       </button>
                     )}
                     <button

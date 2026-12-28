@@ -209,8 +209,9 @@ function MainApp() {
     serviceName: '',
   });
 
-  // Order Room Chat Modal
+  // Order Room Chat Modal & Unread Badge Counter
   const [chatOrder, setChatOrder] = useState<OrderRecord | null>(null);
+  const [unreadChatByOrderId, setUnreadChatByOrderId] = useState<Record<string, number>>({});
   const openChatOrderIdRef = useRef<string | null>(null);
   const chatSeenRef = useRef<Record<string, Set<string>>>({});
   const chatInitRef = useRef<Record<string, boolean>>({});
@@ -218,6 +219,16 @@ function MainApp() {
   useEffect(() => {
     openChatOrderIdRef.current = chatOrder?.orderId ?? null;
   }, [chatOrder]);
+
+  const handleOpenChat = useCallback((order: OrderRecord) => {
+    setUnreadChatByOrderId((prev) => {
+      if (!prev[order.orderId]) return prev;
+      const next = { ...prev };
+      delete next[order.orderId];
+      return next;
+    });
+    setChatOrder(order);
+  }, []);
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -302,6 +313,7 @@ function MainApp() {
         setIsDriver(false);
         setIsDriverSuspended(false);
         setDriverSkills([]);
+        setUnreadChatByOrderId({});
       }
       setAuthReady(true);
     });
@@ -494,7 +506,7 @@ function MainApp() {
     return unsub;
   }, [authReady, user, isAdmin, isDriver]);
 
-  // Real-time chat notification listener (berjalan walau modal chat tertutup)
+  // Real-time chat notification & unread badge listener (berjalan walau modal chat tertutup)
   useEffect(() => {
     if (!authReady || !user) return;
 
@@ -542,6 +554,10 @@ function MainApp() {
           const text = String(data.text || '');
 
           if (senderUid && senderUid !== user.uid) {
+            setUnreadChatByOrderId((prev) => ({
+              ...prev,
+              [order.orderId]: (prev[order.orderId] || 0) + 1,
+            }));
             playChime('diambil');
             sendBrowserNotification(
               `Chat Order ${order.orderId}`,
@@ -778,6 +794,7 @@ function MainApp() {
     setIsDriver(false);
     setIsDriverSuspended(false);
     setDriverSkills([]);
+    setUnreadChatByOrderId({});
     showToast('Berhasil keluar akun');
   };
 
@@ -1245,6 +1262,7 @@ function MainApp() {
             <AktivitasScreen
               orders={customerOrders}
               isSignedIn={Boolean(user && !user.isAnonymous)}
+              unreadChatByOrderId={unreadChatByOrderId}
               onRefresh={() => showToast('Status disinkronkan real-time')}
               onCancelOrder={handleCancelOrder}
               onReviewOrder={(order) => {
@@ -1257,7 +1275,7 @@ function MainApp() {
               }}
               onRepeatOrder={openOrderModal}
               onSignIn={handleSignInGoogle}
-              onOpenChat={(order) => setChatOrder(order)}
+              onOpenChat={handleOpenChat}
             />
           )}
           {activeTab === 'ulasan' && (
@@ -1308,6 +1326,7 @@ function MainApp() {
               orders={allDriverOrders}
               drivers={drivers}
               applications={driverApplications}
+              unreadChatByOrderId={unreadChatByOrderId}
               onBack={() => goTab('akun')}
               onSignIn={handleSignInGoogle}
               onClaimOrder={handleClaimOrder}
@@ -1319,7 +1338,7 @@ function MainApp() {
               onSaveDriver={handleSaveDriver}
               onApproveApplication={handleApproveApplication}
               onRejectApplication={handleRejectApplication}
-              onOpenChat={(order) => setChatOrder(order)}
+              onOpenChat={handleOpenChat}
             />
           )}
         </main>

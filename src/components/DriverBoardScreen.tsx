@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -15,6 +15,8 @@ import {
   Sparkles,
   UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   Wallet,
 } from 'lucide-react';
 import { formatRupiah } from '../lib/constants';
@@ -35,6 +37,7 @@ interface DriverBoardScreenProps {
   orders: OrderRecord[];
   drivers: DriverRecord[];
   applications: DriverApplicationRecord[];
+  unreadChatByOrderId?: Record<string, number>;
   onBack: () => void;
   onSignIn: () => void;
   onClaimOrder: (order: OrderRecord, driverDisplayName: string) => Promise<void>;
@@ -80,6 +83,46 @@ const STAGE_STEPS: { stage: OrderStage; label: string }[] = [
   { stage: 'DALAM PERJALANAN', label: 'Proses' },
   { stage: 'SELESAI', label: 'Selesai' },
 ];
+
+function playIncomingOrderChime() {
+  if (typeof window === 'undefined') return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const notes = [
+      { freq: 783.99, start: 0, duration: 0.14 },
+      { freq: 1046.5, start: 0.15, duration: 0.24 },
+    ];
+
+    for (const note of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq, now + note.start);
+
+      gain.gain.setValueAtTime(0.0001, now + note.start);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + note.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + note.start + note.duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + note.start);
+      osc.stop(now + note.start + note.duration + 0.02);
+    }
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 900);
+  } catch {
+    // Abaikan jika browser memblokir autoplay audio sebelum interaksi
+  }
+}
 
 function resolvePartnerSkills(
   record?: Pick<DriverRecord, 'skills' | 'vehicle'>
@@ -221,6 +264,7 @@ export function DriverBoardScreen({
   orders,
   drivers,
   applications,
+  unreadChatByOrderId = {},
   onBack,
   onSignIn,
   onClaimOrder,
@@ -236,6 +280,7 @@ export function DriverBoardScreen({
 }: DriverBoardScreenProps) {
   const [activeTab, setActiveTab] = useState<'orders' | 'earnings' | 'history' | 'drivers'>('orders');
   const [shiftOnline, setShiftOnline] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [driverNameInput, setDriverNameInput] = useState(user?.displayName || 'Partner MaRide');
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
 
@@ -253,6 +298,9 @@ export function DriverBoardScreen({
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newSkills, setNewSkills] = useState<PartnerSkill[]>(['driver_motor']);
+
+  const seenWaitingOrderIdsRef = useRef<Set<string>>(new Set());
+  const hasInitializedOrdersRef = useRef(false);
 
   const nowMs = Date.now();
   const cutoff7dMs = nowMs - SEVEN_DAYS_MS;
@@ -281,6 +329,36 @@ export function DriverBoardScreen({
       return mySkills.includes(requiredSkill);
     });
   }, [orders, isAdmin, user, mySkills, shiftOnline]);
+
+  useEffect(() => {
+    if (!user) {
+      seenWaitingOrderIdsRef.current = new Set();
+      hasInitializedOrdersRef.current = false;
+      return;
+    }
+
+    const waitingIds = new Set(
+      scopedOrders
+        .filter((o) => o.status === 'MENUNGGU DRIVER')
+        .map((o) => o.orderId)
+    );
+
+    if (!hasInitializedOrdersRef.current) {
+      seenWaitingOrderIdsRef.current = waitingIds;
+      hasInitializedOrdersRef.current = true;
+      return;
+    }
+
+    const hasNewIncoming = Array.from(waitingIds).some(
+      (id) => !seenWaitingOrderIdsRef.current.has(id)
+    );
+
+    seenWaitingOrderIdsRef.current = waitingIds;
+
+    if (hasNewIncoming && shiftOnline && soundEnabled) {
+      playIncomingOrderChime();
+    }
+  }, [scopedOrders, user, shiftOnline, soundEnabled]);
 
   const activeOrders = useMemo(
     () =>
@@ -431,6 +509,7 @@ export function DriverBoardScreen({
       Boolean(onOpenChat) &&
       order.source === 'cloud' &&
       order.status !== 'BATAL';
+    const unreadCount = unreadChatByOrderId[order.orderId] || 0;
     const isSelected = !compact && selectedOrder?.orderId === order.orderId;
 
     return (
@@ -674,10 +753,15 @@ export function DriverBoardScreen({
             <button
               type="button"
               onClick={() => onOpenChat?.(order)}
-              className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+              className="h-10 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
             >
               <MessageCircle className="w-3.5 h-3.5" />
-              Room Chat
+              <span>Room Chat</span>
+              {unreadCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
             </button>
           )}
           {isAdmin && (
@@ -846,10 +930,32 @@ export function DriverBoardScreen({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                if (next) playIncomingOrderChime();
+              }}
+              aria-pressed={soundEnabled}
+              title={soundEnabled ? 'Suara order masuk aktif (klik untuk mute)' : 'Suara order masuk mati'}
+              className={`h-10 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                soundEnabled
+                  ? 'bg-white/15 hover:bg-white/25 text-white border-white/20'
+                  : 'bg-white/5 hover:bg-white/15 text-blue-200 border-white/15'
+              }`}
+            >
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#EAA32A]" /> : <VolumeX className="w-3.5 h-3.5" />}
+              {soundEnabled ? 'Suara On' : 'Mute'}
+            </button>
             {!isAdmin && (
               <button
                 type="button"
-                onClick={() => setShiftOnline((v) => !v)}
+                onClick={() => {
+                  const next = !shiftOnline;
+                  setShiftOnline(next);
+                  if (next && soundEnabled) playIncomingOrderChime();
+                }}
                 className={`h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
                   shiftOnline
                     ? 'bg-emerald-500 hover:bg-emerald-600 text-white border-emerald-400/60'
