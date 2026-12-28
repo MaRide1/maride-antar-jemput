@@ -41,15 +41,6 @@ const STAGE_INDEX: Record<OrderStage, number> = {
   BATAL: 0,
 };
 
-function isQrisRelevantOrder(order: OrderRecord): boolean {
-  const hay = `${order.serviceName || ''} ${order.notes || ''} ${
-    order.paymentMethod || ''
-  }`.toLowerCase();
-  return (
-    hay.includes('qris') || hay.includes('jastip') || hay.includes('belanja')
-  );
-}
-
 function getStatusBadge(order: OrderRecord): {
   label: string;
   text: string;
@@ -193,8 +184,7 @@ export function AktivitasScreen({
               const canOpenQris =
                 Boolean(onOpenQris) &&
                 order.status !== 'BATAL' &&
-                order.qrisPaymentStatus !== 'verified' &&
-                isQrisRelevantOrder(order);
+                order.qrisPaymentStatus !== 'verified';
               const unreadCount = unreadChatByOrderId[order.orderId] || 0;
 
               const badgeClasses =
