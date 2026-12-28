@@ -53,7 +53,7 @@ type ChatMessageWithImage = OrderMessageRecord & {
   imageUrl?: string;
 };
 
-const DEFAULT_QRIS_IMAGE_URL = '/qris-maride.png';
+const DEFAULT_QRIS_IMAGE_URL = '/qris-maride.jpg';
 
 const QUICK_REPLIES: Record<OrderChatRole, string[]> = {
   buyer: [
@@ -753,7 +753,7 @@ export function OrderChatModal({
                 <div className="text-center space-y-1.5 px-2">
                   <AlertTriangle className="w-6 h-6 text-amber-500 mx-auto" />
                   <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    Gambar QRIS belum dipasang di <code>public/qris-maride.png</code>
+                    Gambar QRIS belum dipasang di <code>public/qris-maride.jpg</code>
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Minta QRIS terbaru ke admin/partner di chat ini, lalu kirim foto bukti bayar.
