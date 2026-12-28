@@ -18,7 +18,7 @@ export interface PaymentProofDoc {
   orderId: string;
   ownerUid: string;
   imageDataUrl: string;
-  mimeType?: string;
+  mimeType?: 'image/jpeg' | 'image/png' | 'image/webp';
   fileSizeBytes?: number;
 }
 
@@ -30,13 +30,23 @@ export async function ensureBuyerAuth(): Promise<User> {
   return cred.user;
 }
 
+function resolveMimeType(file: File): 'image/jpeg' | 'image/png' | 'image/webp' {
+  if (file.type === 'image/png') return 'image/png';
+  if (file.type === 'image/webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
 async function encodeImageToDataUrl(
   file: File,
   maxWidth: number,
   quality: number
-): Promise<{ imageDataUrl: string; mimeType: string; fileSizeBytes: number }> {
+): Promise<{
+  imageDataUrl: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileSizeBytes: number;
+}> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxWidth / bitmap.width);
+  const scale = Math.min(1, maxWidth / Math.max(1, bitmap.width));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
 
@@ -53,7 +63,7 @@ async function encodeImageToDataUrl(
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
-  const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+  const mimeType = resolveMimeType(file);
   const imageDataUrl = canvas.toDataURL(mimeType, quality);
   return {
     imageDataUrl,
@@ -64,7 +74,11 @@ async function encodeImageToDataUrl(
 
 export async function compressProofToDataUrl(
   file: File
-): Promise<{ imageDataUrl: string; mimeType: string; fileSizeBytes: number }> {
+): Promise<{
+  imageDataUrl: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileSizeBytes: number;
+}> {
   const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
   if (!allowedTypes.includes(file.type)) {
     throw new Error('Format bukti transfer harus JPG, PNG, atau WebP.');
@@ -88,7 +102,9 @@ export async function compressProofToDataUrl(
     }
   }
 
-  throw new Error('Ukuran bukti transfer terlalu besar. Silakan crop atau pilih foto yang lebih ringan.');
+  throw new Error(
+    'Ukuran bukti transfer terlalu besar. Silakan crop atau pilih foto yang lebih ringan.'
+  );
 }
 
 export async function saveOrderPaymentProof(
@@ -97,12 +113,19 @@ export async function saveOrderPaymentProof(
   file: File
 ): Promise<string> {
   const activeUser = await ensureBuyerAuth();
-  const effectiveOwnerUid = ownerUid || activeUser.uid;
-  const compressed = await compressProofToDataUrl(file);
+  const effectiveOwnerUid = activeUser.uid || ownerUid;
   const proofPath = `orders/${orderId}/payment_proofs/latest`;
-  const proofRef = doc(db, 'orders', orderId, 'payment_proofs', 'latest');
 
   try {
+    const orderSnap = await getDoc(doc(db, 'orders', orderId));
+    if (!orderSnap.exists()) {
+      throw new Error(
+        'Order belum tersimpan di server (masih lokal). Pastikan Anonymous Auth aktif.'
+      );
+    }
+
+    const compressed = await compressProofToDataUrl(file);
+    const proofRef = doc(db, 'orders', orderId, 'payment_proofs', 'latest');
     const existingSnap = await getDoc(proofRef);
 
     if (!existingSnap.exists()) {
@@ -111,22 +134,20 @@ export async function saveOrderPaymentProof(
         ownerUid: effectiveOwnerUid,
         ...compressed,
         uploadedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
       return effectiveOwnerUid;
     }
 
-    await setDoc(
-      proofRef,
-      {
-        ...compressed,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
+    await updateDoc(proofRef, {
+      orderId,
+      ownerUid: effectiveOwnerUid,
+      ...compressed,
+      updatedAt: serverTimestamp(),
+    });
     return effectiveOwnerUid;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, proofPath);
+    throw error;
   }
 }
 
@@ -142,6 +163,7 @@ export async function getOrderPaymentProof(
     return snap.data() as PaymentProofDoc;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, proofPath);
+    throw error;
   }
 }
 
@@ -155,6 +177,7 @@ export async function deleteOrderPaymentProof(orderId: string): Promise<void> {
     await deleteDoc(proofRef);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, proofPath);
+    throw error;
   }
 }
 
@@ -175,6 +198,7 @@ export async function verifyQrisAndPurgeProof(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, orderPath);
+    throw error;
   }
 
   await deleteOrderPaymentProof(orderId);
