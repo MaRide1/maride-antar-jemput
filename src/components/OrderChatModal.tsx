@@ -13,17 +13,24 @@ import {
 import {
   Camera,
   Check,
+  CheckCircle2,
   Copy,
   ImagePlus,
   Loader2,
   MessageCircle,
+  QrCode,
   Send,
   Shield,
   X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { playChime, sendBrowserNotification } from '../lib/sfx';
-import type { OrderChatRole, OrderMessageRecord, OrderRecord } from '../types';
+import type {
+  OrderChatRole,
+  OrderMessageRecord,
+  OrderRecord,
+  QrisPaymentStatus,
+} from '../types';
 
 interface OrderChatModalProps {
   open: boolean;
@@ -34,6 +41,8 @@ interface OrderChatModalProps {
   driverDisplayName?: string;
   onClose: () => void;
   onToast: (msg: string) => void;
+  onClaimQris?: (order: OrderRecord) => Promise<void>;
+  onVerifyQris?: (order: OrderRecord) => Promise<void>;
 }
 
 type ChatMessageWithImage = OrderMessageRecord & {
@@ -56,6 +65,42 @@ const QUICK_REPLIES: Record<OrderChatRole, string[]> = {
     'Silakan koordinasi di room ini ya.',
   ],
 };
+
+function isQrisRelevantOrder(order: OrderRecord): boolean {
+  const hay = `${order.serviceName} ${order.notes || ''} ${order.paymentMethod || ''}`.toLowerCase();
+  return hay.includes('qris') || hay.includes('jastip') || hay.includes('belanja');
+}
+
+function getQrisStatus(order: OrderRecord): QrisPaymentStatus {
+  if (order.qrisPaymentStatus === 'verified') return 'verified';
+  if (order.qrisPaymentStatus === 'buyer_claimed') return 'buyer_claimed';
+  return 'unpaid';
+}
+
+function getQrisBadgeMeta(status: QrisPaymentStatus): {
+  label: string;
+  className: string;
+} {
+  if (status === 'verified') {
+    return {
+      label: 'QRIS Terverifikasi',
+      className:
+        'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70',
+    };
+  }
+  if (status === 'buyer_claimed') {
+    return {
+      label: 'Buyer Klaim Bayar QRIS',
+      className:
+        'bg-blue-50 text-[#013880] border-blue-200/80 dark:bg-blue-950/50 dark:text-blue-200 dark:border-blue-800/70',
+    };
+  }
+  return {
+    label: 'Belum Bayar QRIS',
+    className:
+      'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-[#EAA32A] dark:border-amber-800/60',
+  };
+}
 
 function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString('id-ID', {
@@ -115,12 +160,15 @@ export function OrderChatModal({
   driverDisplayName,
   onClose,
   onToast,
+  onClaimQris,
+  onVerifyQris,
 }: OrderChatModalProps) {
   const [messages, setMessages] = useState<ChatMessageWithImage[]>([]);
   const [draft, setDraft] = useState('');
   const [imageDraft, setImageDraft] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [qrisBusy, setQrisBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
@@ -215,6 +263,9 @@ export function OrderChatModal({
   if (!open || !order) return null;
 
   const canChat = Boolean(user && order.source !== 'local');
+  const qrisRelevant = isQrisRelevantOrder(order);
+  const qrisStatus = getQrisStatus(order);
+  const qrisBadge = getQrisBadgeMeta(qrisStatus);
 
   const handleCopyOrderId = () => {
     if (typeof navigator === 'undefined' || !navigator.clipboard) return;
@@ -222,6 +273,44 @@ export function OrderChatModal({
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1600);
     });
+  };
+
+  const handleQrisAction = async (mode: 'claim' | 'verify') => {
+    if (!canChat || qrisBusy) return;
+    setQrisBusy(true);
+    setChatError(null);
+    try {
+      if (mode === 'claim' && onClaimQris) {
+        await onClaimQris(order);
+        await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
+          orderId: order.orderId,
+          senderUid: user!.uid,
+          senderRole: 'buyer',
+          senderName: (order.customerName || 'Pelanggan').slice(0, 60),
+          text: 'Saya sudah melakukan pembayaran QRIS. Mohon dicek/diverifikasi ya.',
+          createdAt: serverTimestamp(),
+        });
+      } else if (mode === 'verify' && onVerifyQris) {
+        await onVerifyQris(order);
+        await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
+          orderId: order.orderId,
+          senderUid: user!.uid,
+          senderRole: isAdmin ? 'admin' : 'driver',
+          senderName: (
+            driverDisplayName ||
+            user!.displayName ||
+            (isAdmin ? 'Admin MaRide' : 'Driver MaRide')
+          ).slice(0, 60),
+          text: 'Pembayaran QRIS sudah diverifikasi.',
+          createdAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      setChatError('Gagal memperbarui status QRIS. Periksa izin Firestore Rules.');
+      handleFirestoreError(err, OperationType.UPDATE, `orders/${order.orderId}`);
+    } finally {
+      setQrisBusy(false);
+    }
   };
 
   const handleImagePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -323,8 +412,10 @@ export function OrderChatModal({
             </div>
             <div className="text-sm font-bold truncate mt-0.5">{order.serviceName}</div>
             <p className="text-[11px] text-blue-100/85 truncate">
-              {order.driverName && order.driverName !== '-' ? `Partner: ${order.driverName}` : 'Menunggu partner'} ·{' '}
-              {order.pickupAddress}
+              {order.driverName && order.driverName !== '-'
+                ? `Partner: ${order.driverName}`
+                : 'Menunggu partner'}{' '}
+              · {order.pickupAddress}
             </p>
           </div>
           <button
@@ -342,6 +433,45 @@ export function OrderChatModal({
           <Shield className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
           <span>Nomor WA disembunyikan. Foto nota jastip otomatis dikompresi saat dikirim.</span>
         </div>
+
+        {/* Status & Verifikasi QRIS (Jastip / Belanja) */}
+        {qrisRelevant && canChat && (
+          <div className="px-4 py-2 bg-white dark:bg-[#111827] border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${qrisBadge.className}`}
+            >
+              {qrisStatus === 'verified' ? (
+                <CheckCircle2 className="w-3 h-3" />
+              ) : (
+                <QrCode className="w-3 h-3" />
+              )}
+              {qrisBadge.label}
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              {senderRole === 'buyer' && qrisStatus === 'unpaid' && onClaimQris && (
+                <button
+                  type="button"
+                  disabled={qrisBusy}
+                  onClick={() => void handleQrisAction('claim')}
+                  className="h-7 px-2.5 rounded-lg bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Saya Sudah Bayar QRIS
+                </button>
+              )}
+              {(isAdmin || isDriver) && qrisStatus !== 'verified' && onVerifyQris && (
+                <button
+                  type="button"
+                  disabled={qrisBusy}
+                  onClick={() => void handleQrisAction('verify')}
+                  className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Verifikasi QRIS
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Inline Error Banner */}
         {chatError && (

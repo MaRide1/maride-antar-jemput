@@ -18,6 +18,8 @@ export type OrderStage =
   | 'SELESAI'
   | 'BATAL';
 
+export type QrisPaymentStatus = 'unpaid' | 'buyer_claimed' | 'verified';
+
 export type ServiceId =
   | 'Ojek Motor'
   | 'Anjem Mobil'
@@ -111,6 +113,11 @@ export interface OrderRecord {
   priceRaw: number;
   adminFee: number;
   driverPayout: number;
+  paymentMethod?: 'cash' | 'qris' | 'transfer' | string;
+  qrisPaymentStatus?: QrisPaymentStatus;
+  qrisClaimedAtMs?: number;
+  qrisVerifiedAtMs?: number;
+  qrisVerifiedByUid?: string;
   status: OrderStatus;
   stage: OrderStage;
   driverUid: string;

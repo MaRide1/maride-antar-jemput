@@ -62,6 +62,7 @@ import type {
   OrderRecord,
   OrderStage,
   PartnerSkill,
+  QrisPaymentStatus,
   ReviewRecord,
   ServiceId,
   TabName,
@@ -75,6 +76,50 @@ const ORDER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function buildOrderExpireAtTimestamp(): Timestamp {
   return Timestamp.fromMillis(Date.now() + ORDER_TTL_MS);
+}
+
+function getRequiredSkillForService(serviceName: string): PartnerSkill | null {
+  const s = (serviceName || '').toLowerCase();
+  if (s.includes('mobil') || s.includes('car')) return 'driver_mobil';
+  if (
+    s.includes('servis motor') ||
+    s.includes('service motor') ||
+    s.includes('bengkel') ||
+    s.includes('mekanik')
+  ) {
+    return 'service_motor';
+  }
+  if (
+    s.includes('service hp') ||
+    s.includes('servis hp') ||
+    s.includes('teknisi hp') ||
+    s.includes('lcd') ||
+    s.includes('baterai') ||
+    s.includes('software hp') ||
+    s.includes('hp')
+  ) {
+    return 'service_hp';
+  }
+  if (
+    s.includes('open trip') ||
+    s.includes('trip') ||
+    s.includes('wisata') ||
+    s.includes('pendakian') ||
+    s.includes('bromo')
+  ) {
+    return 'open_trip';
+  }
+  if (
+    s.includes('ojek') ||
+    s.includes('motor') ||
+    s.includes('makanan') ||
+    s.includes('belanja') ||
+    s.includes('jastip') ||
+    s.includes('anjem')
+  ) {
+    return 'driver_motor';
+  }
+  return null;
 }
 
 function readLocalOrders(): OrderRecord[] {
@@ -133,6 +178,22 @@ function docToOrder(data: Record<string, unknown>, id: string): OrderRecord {
     priceRaw: Number(data.priceRaw || 0),
     adminFee: Number(data.adminFee || 0),
     driverPayout: Number(data.driverPayout || 0),
+    paymentMethod:
+      typeof data.paymentMethod === 'string' ? data.paymentMethod : undefined,
+    qrisPaymentStatus:
+      data.qrisPaymentStatus === 'verified' ||
+      data.qrisPaymentStatus === 'buyer_claimed' ||
+      data.qrisPaymentStatus === 'unpaid'
+        ? (data.qrisPaymentStatus as QrisPaymentStatus)
+        : undefined,
+    qrisClaimedAtMs:
+      typeof data.qrisClaimedAtMs === 'number' ? data.qrisClaimedAtMs : undefined,
+    qrisVerifiedAtMs:
+      typeof data.qrisVerifiedAtMs === 'number' ? data.qrisVerifiedAtMs : undefined,
+    qrisVerifiedByUid:
+      typeof data.qrisVerifiedByUid === 'string'
+        ? data.qrisVerifiedByUid
+        : undefined,
     status: (data.status as OrderRecord['status']) || 'MENUNGGU DRIVER',
     stage: (data.stage as OrderStage) || 'WAIT',
     driverUid: String(data.driverUid || ''),
@@ -216,9 +277,18 @@ function MainApp() {
   const chatSeenRef = useRef<Record<string, Set<string>>>({});
   const chatInitRef = useRef<Record<string, boolean>>({});
 
+  // Global Incoming Order Notif Refs (Driver & Admin)
+  const seenIncomingOrderIdsRef = useRef<Set<string>>(new Set());
+  const incomingInitializedRef = useRef(false);
+  const activeTabRef = useRef<TabName>('home');
+
   useEffect(() => {
     openChatOrderIdRef.current = chatOrder?.orderId ?? null;
   }, [chatOrder]);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   const handleOpenChat = useCallback((order: OrderRecord) => {
     setUnreadChatByOrderId((prev) => {
@@ -314,6 +384,8 @@ function MainApp() {
         setIsDriverSuspended(false);
         setDriverSkills([]);
         setUnreadChatByOrderId({});
+        seenIncomingOrderIdsRef.current = new Set();
+        incomingInitializedRef.current = false;
       }
       setAuthReady(true);
     });
@@ -484,10 +556,12 @@ function MainApp() {
     return unsub;
   }, [authReady, user, showToast]);
 
-  // Driver / Admin all orders live subscription
+  // Driver / Admin all orders live subscription + Global Incoming Order Notif
   useEffect(() => {
     if (!authReady || !user || (!isAdmin && !isDriver)) {
       setAllDriverOrders([]);
+      seenIncomingOrderIdsRef.current = new Set();
+      incomingInitializedRef.current = false;
       return;
     }
     const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(60));
@@ -498,13 +572,45 @@ function MainApp() {
           docToOrder(d.data() as Record<string, unknown>, d.id)
         );
         setAllDriverOrders(list);
+
+        // Deteksi order baru MENUNGGU DRIVER secara global (meski tidak sedang di tab 'driver')
+        const waitingOrders = list.filter((o) => o.status === 'MENUNGGU DRIVER');
+        const matchingWaiting = waitingOrders.filter((o) => {
+          if (isAdmin) return true;
+          if (isDriverSuspended || !isDriver) return false;
+          const reqSkill = getRequiredSkillForService(o.serviceName);
+          if (!reqSkill) return true;
+          return driverSkills.includes(reqSkill);
+        });
+
+        const currentIds = new Set(matchingWaiting.map((o) => o.orderId));
+
+        if (!incomingInitializedRef.current) {
+          incomingInitializedRef.current = true;
+          seenIncomingOrderIdsRef.current = currentIds;
+        } else {
+          const brandNew = matchingWaiting.filter(
+            (o) => !seenIncomingOrderIdsRef.current.has(o.orderId)
+          );
+          seenIncomingOrderIdsRef.current = currentIds;
+
+          if (brandNew.length > 0 && activeTabRef.current !== 'driver') {
+            const latest = brandNew[0];
+            playChime('diambil');
+            sendBrowserNotification(
+              `Order Masuk · ${latest.orderId}`,
+              `${latest.serviceName} — ${latest.pickupAddress}`
+            );
+            showToast(`Order baru masuk: ${latest.serviceName} (${latest.orderId})`);
+          }
+        }
       },
       (err) => {
         console.warn('Driver orders listener warning:', err);
       }
     );
     return unsub;
-  }, [authReady, user, isAdmin, isDriver]);
+  }, [authReady, user, isAdmin, isDriver, isDriverSuspended, driverSkills, showToast]);
 
   // Real-time chat notification & unread badge listener (berjalan walau modal chat tertutup)
   useEffect(() => {
@@ -795,6 +901,8 @@ function MainApp() {
     setIsDriverSuspended(false);
     setDriverSkills([]);
     setUnreadChatByOrderId({});
+    seenIncomingOrderIdsRef.current = new Set();
+    incomingInitializedRef.current = false;
     showToast('Berhasil keluar akun');
   };
 
@@ -982,6 +1090,50 @@ function MainApp() {
       handleFirestoreError(err, OperationType.UPDATE, `orders/${order.orderId}`);
     }
   };
+
+  const handleClaimQrisPayment = useCallback(
+    async (order: OrderRecord) => {
+      if (!user || order.source === 'local') return;
+      const now = Date.now();
+      await updateDoc(doc(db, 'orders', order.orderId), {
+        qrisPaymentStatus: 'buyer_claimed',
+        qrisClaimedAtMs: now,
+        updatedAt: serverTimestamp(),
+      });
+      setChatOrder((prev) =>
+        prev && prev.orderId === order.orderId
+          ? { ...prev, qrisPaymentStatus: 'buyer_claimed', qrisClaimedAtMs: now }
+          : prev
+      );
+      showToast('Klaim pembayaran QRIS dikirim. Menunggu verifikasi.');
+    },
+    [user, showToast]
+  );
+
+  const handleVerifyQrisPayment = useCallback(
+    async (order: OrderRecord) => {
+      if (!user || order.source === 'local' || (!isAdmin && !isDriver)) return;
+      const now = Date.now();
+      await updateDoc(doc(db, 'orders', order.orderId), {
+        qrisPaymentStatus: 'verified',
+        qrisVerifiedAtMs: now,
+        qrisVerifiedByUid: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+      setChatOrder((prev) =>
+        prev && prev.orderId === order.orderId
+          ? {
+              ...prev,
+              qrisPaymentStatus: 'verified',
+              qrisVerifiedAtMs: now,
+              qrisVerifiedByUid: user.uid,
+            }
+          : prev
+      );
+      showToast('Pembayaran QRIS terverifikasi.');
+    },
+    [user, isAdmin, isDriver, showToast]
+  );
 
   const handleSaveDriver = async (driver: {
     uid: string;
@@ -1410,6 +1562,8 @@ function MainApp() {
         }
         onClose={() => setChatOrder(null)}
         onToast={showToast}
+        onClaimQris={handleClaimQrisPayment}
+        onVerifyQris={handleVerifyQrisPayment}
       />
 
       {/* WhatsApp Handoff Success Modal */}
