@@ -88,6 +88,11 @@ export function OrderRouteModal({ open, order, onClose }: OrderRouteModalProps) 
     [order]
   );
 
+  // Reset info rute saat order/tahap berubah
+  useEffect(() => {
+    setRouteInfo(null);
+  }, [order?.orderId, order?.stage]);
+
   // Ambil GPS partner saat modal dibuka di Leg 1 (Menuju Jemput)
   useEffect(() => {
     if (!open || !order || isLegToDestination) return;
@@ -133,7 +138,7 @@ export function OrderRouteModal({ open, order, onClose }: OrderRouteModalProps) 
       mapRef.current = null;
       layerGroupRef.current = null;
     };
-  }, [open, order?.orderId]);
+  }, [open, order?.orderId, parsed.pickup, parsed.destination]);
 
   // Gambar marker + polyline rute sesuai tahap
   useEffect(() => {
@@ -204,6 +209,7 @@ export function OrderRouteModal({ open, order, onClose }: OrderRouteModalProps) 
 
   if (!open || !order) return null;
 
+  const originPoint = isLegToDestination ? parsed.pickup : partnerCoords;
   const targetPoint = isLegToDestination ? parsed.destination : parsed.pickup;
   const fallbackQuery = isLegToDestination
     ? order.destination && order.destination !== '-'
@@ -212,7 +218,10 @@ export function OrderRouteModal({ open, order, onClose }: OrderRouteModalProps) 
     : order.pickupAddress;
 
   const gmapsDirUrl = targetPoint
-    ? `https://www.google.com/maps/dir/?api=1&destination=${targetPoint.lat},${targetPoint.lng}`
+    ? `https://www.google.com/maps/dir/?api=1&destination=${targetPoint.lat},${targetPoint.lng}` +
+      (originPoint
+        ? `&origin=${originPoint.lat},${originPoint.lng}&travelmode=driving`
+        : '&travelmode=driving')
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fallbackQuery)}`;
 
   return (

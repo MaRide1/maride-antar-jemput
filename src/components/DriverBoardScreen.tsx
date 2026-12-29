@@ -964,9 +964,10 @@ export function DriverBoardScreen({
                         type="button"
                         disabled={busy}
                         onClick={() =>
-                          void runOrderAction(order.orderId, () =>
-                            onAdvanceStage(order, nextStage.next)
-                          )
+                          void runOrderAction(order.orderId, async () => {
+                            await onAdvanceStage(order, nextStage.next);
+                            setRouteOrder({ ...order, stage: nextStage.next });
+                          })
                         }
                         className="min-h-[38px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
                       >
