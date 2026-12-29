@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
+import { deleteDoc, doc, onSnapshot } from 'firebase/firestore';
 import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Eye,
   LogIn,
   MapPin,
   Menu,
@@ -13,10 +15,10 @@ import {
   PackageCheck,
   Phone,
   Power,
-  QrCode,
   RotateCcw,
   ShieldCheck,
   Star,
+  Trash2,
   UserCheck,
   Wallet,
   Wrench,
@@ -24,6 +26,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { formatRupiah } from '../lib/constants';
+import { db } from '../lib/firebase';
 import type {
   DriverApplicationRecord,
   DriverRecord,
@@ -63,6 +66,8 @@ interface DriverBoardScreenProps {
   onApproveApplication: (app: DriverApplicationRecord) => Promise<void>;
   onRejectApplication: (app: DriverApplicationRecord) => Promise<void>;
   onOpenChat: (order: OrderRecord) => void;
+  onVerifyQris?: (order: OrderRecord) => Promise<void>;
+  onToast?: (msg: string) => void;
 }
 
 const SKILL_LABELS: Record<PartnerSkill, string> = {
@@ -152,6 +157,8 @@ export function DriverBoardScreen({
   onApproveApplication,
   onRejectApplication,
   onOpenChat,
+  onVerifyQris,
+  onToast,
 }: DriverBoardScreenProps) {
   const [adminTab, setAdminTab] = useState<'orders' | 'drivers'>('orders');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -162,6 +169,11 @@ export function DriverBoardScreen({
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
+  // Admin Proof Modal (di kartu order, bukan di room chat)
+  const [proofOrder, setProofOrder] = useState<OrderRecord | null>(null);
+  const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
+  const [proofLoading, setProofLoading] = useState(false);
+
   // Admin Partner Form
   const [partnerUid, setPartnerUid] = useState('');
   const [partnerName, setPartnerName] = useState('');
@@ -169,6 +181,40 @@ export function DriverBoardScreen({
   const [partnerVehicle, setPartnerVehicle] = useState<DriverRecord['vehicle']>('Motor');
   const [partnerSkills, setPartnerSkills] = useState<PartnerSkill[]>(['driver_motor']);
   const [partnerActive, setPartnerActive] = useState(true);
+
+  useEffect(() => {
+    if (!proofOrder || !isAdmin || proofOrder.source === 'local') {
+      setProofImageUrl(null);
+      setProofLoading(false);
+      return;
+    }
+
+    setProofLoading(true);
+    const ref = doc(db, 'orders', proofOrder.orderId, 'payment_proofs', 'latest');
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) {
+          setProofImageUrl(null);
+          setProofLoading(false);
+          return;
+        }
+        const data = snap.data() as Record<string, unknown>;
+        setProofImageUrl(
+          typeof data.imageDataUrl === 'string' && data.imageDataUrl.length > 0
+            ? data.imageDataUrl
+            : null
+        );
+        setProofLoading(false);
+      },
+      () => {
+        setProofImageUrl(null);
+        setProofLoading(false);
+      }
+    );
+
+    return unsub;
+  }, [proofOrder, isAdmin]);
 
   const currentDriverRecord = useMemo(
     () => drivers.find((d) => d.uid === user?.uid),
@@ -224,7 +270,7 @@ export function DriverBoardScreen({
       if (o.status !== 'MENUNGGU DRIVER') return false;
       if (!isWorking && !isAdmin) return false;
       if (isAdmin) return true;
-      // Sembunyikan order QRIS yang belum divalidasi admin dari antrean partner
+      // Partner tidak melihat order QRIS sebelum diverifikasi admin
       if (isOrderWaitingQrisApproval(o)) return false;
       const req = getRequiredSkill(o.serviceName);
       if (!req) return true;
@@ -260,6 +306,17 @@ export function DriverBoardScreen({
       await fn();
     } finally {
       setBusyOrderId(null);
+    }
+  };
+
+  const handleDeleteProof = async (order: OrderRecord) => {
+    if (!isAdmin || order.source === 'local') return;
+    try {
+      await deleteDoc(doc(db, 'orders', order.orderId, 'payment_proofs', 'latest'));
+      setProofImageUrl(null);
+      onToast?.('Bukti transfer dihapus.');
+    } catch {
+      onToast?.('Gagal menghapus bukti transfer.');
     }
   };
 
@@ -376,7 +433,7 @@ export function DriverBoardScreen({
           </div>
         </div>
 
-        {/* Tab Khusus Admin: Orderan Masuk | Kelola Driver */}
+        {/* Tab Khusus Admin */}
         {isAdmin && (
           <div className="grid grid-cols-2 border-t border-slate-100 dark:border-slate-800">
             <button
@@ -683,16 +740,6 @@ export function DriverBoardScreen({
                         <span className="text-[11px] font-bold text-slate-400 tabular-nums">
                           #{order.orderId}
                         </span>
-                        {order.paymentMethod === 'qris' && (
-                          <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 text-[10px] font-bold inline-flex items-center gap-1">
-                            <QrCode className="w-3 h-3" />
-                            {order.qrisPaymentStatus === 'verified'
-                              ? 'QRIS Verified'
-                              : order.qrisPaymentStatus === 'buyer_claimed'
-                              ? 'Klaim QRIS'
-                              : 'QRIS'}
-                          </span>
-                        )}
                       </div>
                       <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                         {order.customerName} ·{' '}
@@ -736,9 +783,35 @@ export function DriverBoardScreen({
                     )}
                   </div>
 
+                  {/* Kontrol Bukti TF & Verifikasi QRIS (Khusus Admin, di kartu order) */}
                   {isAdmin && waitingQris && (
-                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                      Pembayaran QRIS belum terverifikasi. Buka Chat untuk cek bukti transfer &amp; setujui sebelum partner mengambil order.
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        Pembayaran QRIS belum terverifikasi.
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setProofOrder(order)}
+                          className="h-7 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Eye className="w-3 h-3" /> Lihat Bukti TF
+                        </button>
+                        {onVerifyQris && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void runOrderAction(order.orderId, () =>
+                                onVerifyQris(order)
+                              )
+                            }
+                            className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Verifikasi QRIS
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -866,6 +939,74 @@ export function DriverBoardScreen({
               );
             })
           )}
+        </div>
+      )}
+
+      {/* Modal Bukti TF Privat (Admin) */}
+      {isAdmin && proofOrder && (
+        <div
+          className="fixed inset-0 z-[90] bg-slate-950/75 flex items-center justify-center p-4"
+          onClick={() => setProofOrder(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Bukti Transfer QRIS · #{proofOrder.orderId}
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofOrder(null)}
+                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer"
+                aria-label="Tutup bukti transfer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-3 min-h-[220px] flex items-center justify-center">
+              {proofLoading ? (
+                <span className="text-xs text-slate-500">Memuat bukti...</span>
+              ) : proofImageUrl ? (
+                <img
+                  src={proofImageUrl}
+                  alt="Bukti transfer QRIS"
+                  className="max-h-72 w-auto rounded-lg object-contain"
+                />
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Belum ada bukti transfer tersimpan.
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              {proofImageUrl && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteProof(proofOrder)}
+                  className="h-9 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Hapus Bukti
+                </button>
+              )}
+              {onVerifyQris && isOrderWaitingQrisApproval(proofOrder) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = proofOrder;
+                    setProofOrder(null);
+                    void runOrderAction(target.orderId, () => onVerifyQris(target));
+                  }}
+                  className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Verifikasi &amp; Hapus Bukti
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

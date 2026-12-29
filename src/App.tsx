@@ -1172,6 +1172,16 @@ function MainApp() {
         updatedAt: serverTimestamp(),
       });
 
+      // 1. Hapus bukti transfer QRIS privat
+      try {
+        await deleteDoc(
+          doc(db, 'orders', order.orderId, 'payment_proofs', 'latest')
+        );
+      } catch (err) {
+        console.warn('Hapus payment_proofs/latest dilewati:', err);
+      }
+
+      // 2. Bersihkan lampiran gambar di messages chat
       try {
         const msgsSnap = await getDocs(
           collection(db, 'orders', order.orderId, 'messages')
@@ -1190,7 +1200,7 @@ function MainApp() {
             proofCleared: true,
           };
           if (!data.text || String(data.text).trim() === '') {
-            updates.text = 'Bukti transfer telah diverifikasi & dihapus sementara.';
+            updates.text = 'Bukti transfer telah diverifikasi & dihapus.';
           }
           cleanupTasks.push(updateDoc(msgDoc.ref, updates));
         });
@@ -1203,7 +1213,7 @@ function MainApp() {
 
       await sendOrderChatNotice(
         order,
-        'Pembayaran QRIS terverifikasi. Lampiran bukti transfer sementara sudah dibersihkan.'
+        'Pembayaran QRIS terverifikasi. Bukti transfer privat & lampiran sementara sudah dibersihkan.'
       );
 
       setChatOrder((prev) =>
@@ -1575,6 +1585,8 @@ function MainApp() {
               onApproveApplication={handleApproveApplication}
               onRejectApplication={handleRejectApplication}
               onOpenChat={handleOpenChat}
+              onVerifyQris={handleVerifyQrisPayment}
+              onToast={showToast}
             />
           )}
         </main>
