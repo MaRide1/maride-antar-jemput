@@ -140,7 +140,7 @@ export function OrderChatModal({
 
   const senderRole: OrderChatRole = isAdmin
     ? 'admin'
-    : isDriver && order && order.driverUid === user?.uid
+    : isDriver && order && order.ownerUid !== user?.uid
     ? 'driver'
     : 'buyer';
 
