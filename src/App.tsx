@@ -58,6 +58,7 @@ import {
   sendBrowserNotification,
   setSfxMuted,
 } from './lib/sfx';
+import { sendOrderTelegramNotification } from './lib/telegram';
 import type {
   DriverApplicationRecord,
   DriverRecord,
@@ -86,8 +87,8 @@ function getRequiredSkillForService(serviceName: string): PartnerSkill | null {
   const s = (serviceName || '').toLowerCase();
   if (s.includes('mobil') || s.includes('car')) return 'driver_mobil';
   if (
-    s.includes('servis motor') ||
     s.includes('service motor') ||
+    s.includes('servis motor') ||
     s.includes('bengkel') ||
     s.includes('mekanik')
   ) {
@@ -959,6 +960,12 @@ function MainApp() {
         await setDoc(doc(db, 'orders', order.orderId), payload);
         cloudSaved = true;
         savedOwnerUid = activeUser.uid;
+        void sendOrderTelegramNotification({
+          ...order,
+          ownerUid: activeUser.uid,
+          createdAtMs: Date.now(),
+          source: 'cloud',
+        });
       } catch (err: unknown) {
         const code =
           typeof err === 'object' && err !== null && 'code' in err
