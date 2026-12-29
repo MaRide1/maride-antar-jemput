@@ -36,6 +36,7 @@ import type {
   PartnerSkill,
   ReviewRecord,
 } from '../types';
+import { OrderRouteModal } from './OrderRouteModal';
 
 interface DriverBoardScreenProps {
   user: User | null;
@@ -242,6 +243,9 @@ export function DriverBoardScreen({
   );
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  // Route Modal (jemput -> antar sesuai stage)
+  const [routeOrder, setRouteOrder] = useState<OrderRecord | null>(null);
 
   // Admin Proof Modal (dipicu dari kartu order)
   const [proofOrder, setProofOrder] = useState<OrderRecord | null>(null);
@@ -843,22 +847,28 @@ export function DriverBoardScreen({
                         <span>{order.destination}</span>
                       </div>
                     )}
-                    {mapLinks.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        {mapLinks.map((link) => (
-                          <a
-                            key={`${order.orderId}-${link.label}`}
-                            href={link.href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[#eaf1fa] dark:bg-[#1e293b] border border-[#013880]/25 dark:border-[#EAA32A]/40 text-[#013880] dark:text-[#EAA32A] text-[11px] font-extrabold hover:bg-[#dce8f7] dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            {link.label}
-                          </a>
-                        ))}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setRouteOrder(order)}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[#013880] text-white text-[11px] font-extrabold cursor-pointer hover:bg-[#00214d] transition-colors"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        {order.stage === 'DALAM PERJALANAN' ? 'Rute Antar' : 'Rute Jemput'}
+                      </button>
+                      {mapLinks.map((link) => (
+                        <a
+                          key={`${order.orderId}-${link.label}`}
+                          href={link.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[#eaf1fa] dark:bg-[#1e293b] border border-[#013880]/25 dark:border-[#EAA32A]/40 text-[#013880] dark:text-[#EAA32A] text-[11px] font-extrabold hover:bg-[#dce8f7] dark:hover:bg-slate-800 transition-colors"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          {link.label}
+                        </a>
+                      ))}
+                    </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                       <Clock className="w-3 h-3" /> {order.pickupTime}
                       {order.distanceKm > 0 ? ` · ${order.distanceKm} km` : ''}
@@ -1028,6 +1038,13 @@ export function DriverBoardScreen({
           )}
         </div>
       )}
+
+      {/* Modal Rute Dalam App (Jemput -> Antar) */}
+      <OrderRouteModal
+        open={Boolean(routeOrder)}
+        order={routeOrder}
+        onClose={() => setRouteOrder(null)}
+      />
 
       {/* Modal Bukti TF Privat (Admin) */}
       {isAdmin && proofOrder && (
