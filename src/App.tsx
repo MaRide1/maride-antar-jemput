@@ -127,6 +127,13 @@ function getRequiredSkillForService(serviceName: string): PartnerSkill | null {
   return null;
 }
 
+function isOrderWaitingQrisApproval(order: OrderRecord): boolean {
+  return (
+    (order.paymentMethod || '').toLowerCase() === 'qris' &&
+    order.qrisPaymentStatus !== 'verified'
+  );
+}
+
 function readLocalOrders(): OrderRecord[] {
   try {
     const raw = localStorage.getItem(LOCAL_ORDERS_KEY);
@@ -586,6 +593,8 @@ function MainApp() {
         const matchingWaiting = waitingOrders.filter((o) => {
           if (isAdmin) return true;
           if (isDriverSuspended || !isDriver) return false;
+          // Partner tidak mendapat notif order QRIS sebelum divalidasi admin
+          if (isOrderWaitingQrisApproval(o)) return false;
           const reqSkill = getRequiredSkillForService(o.serviceName);
           if (!reqSkill) return true;
           return driverSkills.includes(reqSkill);
@@ -1025,6 +1034,10 @@ function MainApp() {
 
   const handleClaimOrder = async (order: OrderRecord, driverDisplayName: string) => {
     if (!user) return;
+    if (isOrderWaitingQrisApproval(order) && !isAdmin) {
+      showToast('Menunggu validasi pembayaran QRIS dari admin.');
+      return;
+    }
     try {
       await updateDoc(doc(db, 'orders', order.orderId), {
         status: 'DIPICKUP',

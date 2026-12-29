@@ -3,6 +3,8 @@ import type { User } from 'firebase/auth';
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   limit,
   onSnapshot,
   orderBy,
@@ -23,6 +25,7 @@ import {
   QrCode,
   Send,
   Shield,
+  Trash2,
   X,
 } from 'lucide-react';
 import { formatRupiah } from '../lib/constants';
@@ -52,6 +55,11 @@ interface OrderChatModalProps {
 type ChatMessageWithImage = OrderMessageRecord & {
   imageUrl?: string;
 };
+
+interface PaymentProofDoc {
+  imageDataUrl: string;
+  mimeType?: string;
+}
 
 const DEFAULT_QRIS_IMAGE_URL = '/qris-maride.jpg';
 
@@ -171,6 +179,7 @@ export function OrderChatModal({
   onVerifyQris,
 }: OrderChatModalProps) {
   const [messages, setMessages] = useState<ChatMessageWithImage[]>([]);
+  const [privateProof, setPrivateProof] = useState<PaymentProofDoc | null>(null);
   const [draft, setDraft] = useState('');
   const [imageDraft, setImageDraft] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -194,8 +203,13 @@ export function OrderChatModal({
     ? 'driver'
     : 'buyer';
 
+  const canViewPrivateProof = Boolean(
+    user && order && (isAdmin || order.ownerUid === user.uid)
+  );
+
+  // Listener pesan chat
   useEffect(() => {
-    if (!open || !order || order.source === 'local') {
+    if (!open || !order || order.source === 'local' || !user) {
       setMessages([]);
       setImageDraft(null);
       setPreviewImage(null);
@@ -238,7 +252,7 @@ export function OrderChatModal({
           seenIdsRef.current = new Set(next.map((m) => m.id));
         } else {
           const incomingNew = next.filter(
-            (m) => !seenIdsRef.current.has(m.id) && m.senderUid !== user?.uid
+            (m) => !seenIdsRef.current.has(m.id) && m.senderUid !== user.uid
           );
           if (incomingNew.length > 0) {
             const latest = incomingNew[incomingNew.length - 1];
@@ -258,22 +272,62 @@ export function OrderChatModal({
       },
       (err) => {
         setLoading(false);
-        setChatError('Gagal memuat room chat. Periksa izin Firestore Rules.');
-        handleFirestoreError(err, OperationType.LIST, `orders/${order.orderId}/messages`);
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (code === 'permission-denied') {
+          setChatError('Gagal memuat room chat. Periksa izin Firestore Rules.');
+        } else {
+          setChatError('Koneksi room chat terganggu. Coba buka ulang.');
+        }
       }
     );
 
     return unsub;
-  }, [open, order, user?.uid, onToast]);
+  }, [open, order, user, onToast]);
+
+  // Listener bukti/nota privat QRIS (hanya admin & pemilik order)
+  useEffect(() => {
+    if (!open || !order || order.source === 'local' || !canViewPrivateProof) {
+      setPrivateProof(null);
+      return;
+    }
+
+    const proofRef = doc(db, 'orders', order.orderId, 'payment_proofs', 'latest');
+    const unsub = onSnapshot(
+      proofRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setPrivateProof(null);
+          return;
+        }
+        const data = snap.data() as Record<string, unknown>;
+        if (typeof data.imageDataUrl === 'string' && data.imageDataUrl.length > 0) {
+          setPrivateProof({
+            imageDataUrl: data.imageDataUrl,
+            mimeType: typeof data.mimeType === 'string' ? data.mimeType : undefined,
+          });
+        } else {
+          setPrivateProof(null);
+        }
+      },
+      () => {
+        setPrivateProof(null);
+      }
+    );
+
+    return unsub;
+  }, [open, order, canViewPrivateProof]);
 
   useEffect(() => {
     if (!open) return;
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, imageDraft, open]);
+  }, [messages.length, imageDraft, privateProof, open]);
 
   const receiptCount = useMemo(
-    () => messages.filter((m) => Boolean(m.imageUrl)).length,
-    [messages]
+    () => messages.filter((m) => Boolean(m.imageUrl)).length + (privateProof ? 1 : 0),
+    [messages, privateProof]
   );
 
   if (!open || !order) return null;
@@ -293,14 +347,32 @@ export function OrderChatModal({
     });
   };
 
+  const handleDeletePrivateProof = async () => {
+    if (!canViewPrivateProof || !order || order.source === 'local') return;
+    try {
+      await deleteDoc(doc(db, 'orders', order.orderId, 'payment_proofs', 'latest'));
+      setPrivateProof(null);
+      onToast('Bukti nota QRIS dihapus.');
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.DELETE,
+        `orders/${order.orderId}/payment_proofs/latest`
+      );
+    }
+  };
+
   const handleQrisAction = async (mode: 'claim' | 'verify') => {
     if (!canChat || qrisBusy) return;
 
-    if (mode === 'verify' && receiptCount === 0) {
-      const ok = window.confirm(
-        'Belum ada foto nota/bukti bayar di chat ini. Yakin ingin menandai QRIS sebagai Terverifikasi (mis. sudah cek mutasi manual)?'
-      );
-      if (!ok) return;
+    if (mode === 'verify') {
+      if (!isAdmin) return;
+      if (receiptCount === 0) {
+        const ok = window.confirm(
+          'Belum ada foto nota/bukti bayar. Yakin ingin menandai QRIS sebagai Terverifikasi?'
+        );
+        if (!ok) return;
+      }
     }
 
     setQrisBusy(true);
@@ -315,23 +387,31 @@ export function OrderChatModal({
           senderName: (order.customerName || 'Pelanggan').slice(0, 60),
           text:
             receiptCount > 0
-              ? 'Saya sudah klaim bayar QRIS (bukti foto sudah dikirim di chat). Mohon dicek ya.'
-              : 'Saya sudah klaim bayar QRIS. Saya kirimkan foto bukti/nota di chat ya.',
+              ? 'Saya sudah klaim bayar QRIS (bukti foto sudah dikirim). Mohon dicek ya.'
+              : 'Saya sudah klaim bayar QRIS. Saya kirimkan foto bukti/nota ya.',
           createdAt: serverTimestamp(),
         });
         setQrisModalOpen(false);
       } else if (mode === 'verify' && onVerifyQris) {
         await onVerifyQris(order);
+        if (privateProof) {
+          try {
+            await deleteDoc(doc(db, 'orders', order.orderId, 'payment_proofs', 'latest'));
+            setPrivateProof(null);
+          } catch {
+            // abaikan jika sudah terhapus
+          }
+        }
         await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
           orderId: order.orderId,
           senderUid: user!.uid,
-          senderRole: isAdmin ? 'admin' : 'driver',
+          senderRole: 'admin',
           senderName: (
             driverDisplayName ||
             user!.displayName ||
-            (isAdmin ? 'Admin MaRide' : 'Driver MaRide')
+            'Admin MaRide'
           ).slice(0, 60),
-          text: 'Pembayaran QRIS sudah diverifikasi.',
+          text: 'Pembayaran QRIS sudah diverifikasi & bukti nota dihapus.',
           createdAt: serverTimestamp(),
         });
       }
@@ -461,10 +541,10 @@ export function OrderChatModal({
         {/* Privacy Notice */}
         <div className="px-4 py-2 bg-blue-50/90 dark:bg-blue-950/30 border-b border-blue-200/70 dark:border-blue-900/60 text-[11px] text-slate-700 dark:text-slate-300 flex items-center gap-2 shrink-0">
           <Shield className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-          <span>Nomor WA disembunyikan. Foto nota jastip otomatis dikompresi saat dikirim.</span>
+          <span>Nomor WA disembunyikan. Bukti QRIS privat hanya terlihat oleh Admin &amp; Buyer.</span>
         </div>
 
-        {/* Status & Verifikasi QRIS (Jastip / Belanja) */}
+        {/* Status & Verifikasi QRIS */}
         {qrisRelevant && canChat && (
           <div className="px-4 py-2 bg-white dark:bg-[#111827] border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -509,7 +589,7 @@ export function OrderChatModal({
                 </button>
               )}
 
-              {(isAdmin || isDriver) && qrisStatus !== 'verified' && onVerifyQris && (
+              {isAdmin && qrisStatus !== 'verified' && onVerifyQris && (
                 <button
                   type="button"
                   disabled={qrisBusy}
@@ -532,6 +612,37 @@ export function OrderChatModal({
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 bg-[#f2f5fa] dark:bg-[#0b101b]">
+          {/* Kartu Bukti/Nota Privat QRIS */}
+          {canViewPrivateProof && privateProof && (
+            <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-amber-900 dark:text-[#EAA32A]">
+                  Bukti Transfer QRIS Privat (Admin &amp; Buyer)
+                </span>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeletePrivateProof()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" /> Hapus Bukti
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(privateProof.imageDataUrl)}
+                className="block rounded-xl overflow-hidden border border-amber-300/60 cursor-pointer"
+              >
+                <img
+                  src={privateProof.imageDataUrl}
+                  alt="Bukti transfer QRIS privat"
+                  className="max-h-52 w-auto object-contain bg-white"
+                />
+              </button>
+            </div>
+          )}
+
           {order.source === 'local' ? (
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
               Room chat hanya tersedia untuk pesanan yang tersimpan di server.
@@ -540,7 +651,7 @@ export function OrderChatModal({
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
               Memuat percakapan...
             </div>
-          ) : messages.length === 0 ? (
+          ) : messages.length === 0 && !privateProof ? (
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
               Belum ada pesan. Mulai koordinasi titik jemput atau kirim foto nota jastip.
             </div>
@@ -714,7 +825,7 @@ export function OrderChatModal({
         </form>
       </div>
 
-      {/* QRIS Payment Modal (Accessible Anytime from Chat) */}
+      {/* QRIS Payment Modal */}
       {qrisModalOpen && (
         <div
           className="fixed inset-0 z-[90] bg-slate-950/75 flex items-center justify-center p-4"

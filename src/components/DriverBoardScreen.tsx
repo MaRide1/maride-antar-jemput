@@ -117,6 +117,13 @@ function getRequiredSkill(serviceName: string): PartnerSkill | null {
   return null;
 }
 
+function isOrderWaitingQrisApproval(order: OrderRecord): boolean {
+  return (
+    (order.paymentMethod || '').toLowerCase() === 'qris' &&
+    order.qrisPaymentStatus !== 'verified'
+  );
+}
+
 const NEXT_STAGE_MAP: Partial<Record<OrderStage, { next: OrderStage; label: string }>> = {
   DIAMBIL: { next: 'MENUJU LOKASI', label: 'Menuju Jemput' },
   'MENUJU LOKASI': { next: 'DALAM PERJALANAN', label: 'Mulai Jalan' },
@@ -217,6 +224,8 @@ export function DriverBoardScreen({
       if (o.status !== 'MENUNGGU DRIVER') return false;
       if (!isWorking && !isAdmin) return false;
       if (isAdmin) return true;
+      // Sembunyikan order QRIS yang belum divalidasi admin dari antrean partner
+      if (isOrderWaitingQrisApproval(o)) return false;
       const req = getRequiredSkill(o.serviceName);
       if (!req) return true;
       return driverSkills.includes(req);
@@ -658,6 +667,7 @@ export function DriverBoardScreen({
               const nextStage = NEXT_STAGE_MAP[order.stage];
               const busy = busyOrderId === order.orderId;
               const quoteVal = quoteDrafts[order.orderId] ?? String(order.priceRaw || '');
+              const waitingQris = isOrderWaitingQrisApproval(order);
 
               return (
                 <div
@@ -726,6 +736,12 @@ export function DriverBoardScreen({
                     )}
                   </div>
 
+                  {isAdmin && waitingQris && (
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                      Pembayaran QRIS belum terverifikasi. Buka Chat untuk cek bukti transfer &amp; setujui sebelum partner mengambil order.
+                    </div>
+                  )}
+
                   {isAdmin && order.stage !== 'SELESAI' && order.stage !== 'BATAL' && (
                     <div className="flex items-center gap-2">
                       <input
@@ -761,15 +777,15 @@ export function DriverBoardScreen({
                     {order.status === 'MENUNGGU DRIVER' && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || waitingQris}
                         onClick={() =>
                           void runOrderAction(order.orderId, () =>
                             onClaimOrder(order, displayName)
                           )
                         }
-                        className="min-h-[38px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                        className="min-h-[38px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Ambil Order
+                        {waitingQris ? 'Menunggu Validasi QRIS' : 'Ambil Order'}
                       </button>
                     )}
 
