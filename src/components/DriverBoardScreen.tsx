@@ -16,7 +16,6 @@ import {
   QrCode,
   RotateCcw,
   ShieldCheck,
-  SlidersHorizontal,
   Star,
   UserCheck,
   Wallet,
@@ -147,6 +146,7 @@ export function DriverBoardScreen({
   onRejectApplication,
   onOpenChat,
 }: DriverBoardScreenProps) {
+  const [adminTab, setAdminTab] = useState<'orders' | 'drivers'>('orders');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showHistoryInDrawer, setShowHistoryInDrawer] = useState(false);
   const [workActive, setWorkActive] = useState<boolean>(
@@ -155,7 +155,7 @@ export function DriverBoardScreen({
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
-  // Drawer Admin Partner Form
+  // Admin Partner Form
   const [partnerUid, setPartnerUid] = useState('');
   const [partnerName, setPartnerName] = useState('');
   const [partnerEmail, setPartnerEmail] = useState('');
@@ -208,7 +208,6 @@ export function DriverBoardScreen({
 
   const isWorking = isAdmin ? true : isDriver && !isDriverSuspended && workActive;
 
-  // Fokus ke orderan masuk (+ order milik sendiri yang sedang DIPICKUP)
   const incomingOrders = useMemo(() => {
     if (!user) return [];
     return orders.filter((o) => {
@@ -253,6 +252,15 @@ export function DriverBoardScreen({
     } finally {
       setBusyOrderId(null);
     }
+  };
+
+  const handleSelectDriver = (d: DriverRecord) => {
+    setPartnerUid(d.uid);
+    setPartnerName(d.name);
+    setPartnerEmail(d.email);
+    setPartnerVehicle(d.vehicle);
+    setPartnerActive(d.active);
+    setPartnerSkills(d.skills || []);
   };
 
   if (!user || user.isAnonymous) {
@@ -308,278 +316,542 @@ export function DriverBoardScreen({
 
   return (
     <div className="pb-28 lg:pb-24 min-h-dvh bg-[#f2f5fa] dark:bg-[#0f172a]">
-      {/* Top Bar Ringkas */}
-      <div className="sticky top-0 lg:top-16 z-30 bg-white dark:bg-[#1e293b] border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Buka menu"
-            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-          <div className="w-9 h-9 rounded-full bg-[#013880] text-[#EAA32A] font-extrabold text-xs flex items-center justify-center shrink-0">
-            {displayName.slice(0, 2).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              {displayName}
-            </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              <span
-                className={`inline-block w-2 h-2 rounded-full ${
-                  isWorking ? 'bg-emerald-500' : 'bg-slate-400'
-                }`}
-              />
-              {isAdmin ? 'Admin' : isWorking ? 'Status kerja aktif' : 'Status kerja tidak aktif'}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-[11px] font-extrabold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 tabular-nums">
-            <Star className="w-3.5 h-3.5 fill-current" />
-            {avgRating}
-          </span>
-          {isAdmin && applications.length > 0 && (
+      {/* Top Bar */}
+      <div className="sticky top-0 lg:top-16 z-30 bg-white dark:bg-[#1e293b] border-b border-slate-200 dark:border-slate-800">
+        <div className="px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="px-2.5 py-1 rounded-lg bg-[#013880] text-white text-[11px] font-extrabold cursor-pointer"
+              aria-label="Buka menu"
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
             >
-              {applications.length} Mitra
+              <Menu className="w-4 h-4" />
             </button>
-          )}
-        </div>
-      </div>
-
-      {/* Konten Utama: Hanya Orderan Masuk */}
-      <div className="p-4 sm:p-5 max-w-4xl mx-auto space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h1 className="text-sm font-extrabold text-[#013880] dark:text-[#EAA32A]">
-            Orderan Masuk
-          </h1>
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-            {incomingOrders.length} order
-          </span>
-        </div>
-
-        {!isWorking && !isAdmin ? (
-          <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-8 text-center space-y-3">
-            <div className="w-14 h-14 rounded-full bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] mx-auto flex items-center justify-center">
-              <Power className="w-6 h-6" />
+            <div className="w-9 h-9 rounded-full bg-[#013880] text-[#EAA32A] font-extrabold text-xs flex items-center justify-center shrink-0">
+              {displayName.slice(0, 2).toUpperCase()}
             </div>
-            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-              Status kerja tidak aktif
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Tekan <strong>Mulai Bekerja</strong> di bawah untuk melihat orderan yang masuk.
-            </p>
-          </div>
-        ) : incomingOrders.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-            Belum ada orderan masuk saat ini.
-          </div>
-        ) : (
-          incomingOrders.map((order) => {
-            const unread = unreadChatByOrderId[order.orderId] || 0;
-            const nextStage = NEXT_STAGE_MAP[order.stage];
-            const busy = busyOrderId === order.orderId;
-            const quoteVal = quoteDrafts[order.orderId] ?? String(order.priceRaw || '');
-
-            return (
-              <div
-                key={order.orderId}
-                className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 space-y-3 shadow-sm"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-extrabold text-[#013880] dark:text-[#EAA32A]">
-                        {order.serviceName}
-                      </span>
-                      <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                        #{order.orderId}
-                      </span>
-                      {order.paymentMethod === 'qris' && (
-                        <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 text-[10px] font-bold inline-flex items-center gap-1">
-                          <QrCode className="w-3 h-3" />
-                          {order.qrisPaymentStatus === 'verified'
-                            ? 'QRIS Verified'
-                            : order.qrisPaymentStatus === 'buyer_claimed'
-                            ? 'Klaim QRIS'
-                            : 'QRIS'}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
-                      {order.customerName} ·{' '}
-                      <a
-                        href={`tel:${order.phone}`}
-                        className="inline-flex items-center gap-0.5 text-[#013880] dark:text-[#EAA32A] underline"
-                      >
-                        <Phone className="w-3 h-3" /> {order.phone}
-                      </a>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
-                      {order.estimatedPrice}
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                      {order.stage}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] p-3 text-xs space-y-1 text-slate-700 dark:text-slate-200">
-                  <div className="flex items-start gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>{order.pickupAddress}</span>
-                  </div>
-                  {order.destination && order.destination !== '-' && (
-                    <div className="flex items-start gap-1.5">
-                      <Navigation className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0 mt-0.5" />
-                      <span>{order.destination}</span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <Clock className="w-3 h-3" /> {order.pickupTime}
-                    {order.distanceKm > 0 ? ` · ${order.distanceKm} km` : ''}
-                  </div>
-                  {order.notes && (
-                    <p className="text-[11px] whitespace-pre-line text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-200/70 dark:border-slate-800">
-                      {order.notes}
-                    </p>
-                  )}
-                </div>
-
-                {isAdmin && order.stage !== 'SELESAI' && order.stage !== 'BATAL' && (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      value={quoteVal}
-                      onChange={(e) =>
-                        setQuoteDrafts((prev) => ({
-                          ...prev,
-                          [order.orderId]: e.target.value,
-                        }))
-                      }
-                      placeholder="Set tarif (Rp)"
-                      className="flex-1 h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-xs tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const raw = Number(quoteVal);
-                        if (raw > 0) {
-                          void runOrderAction(order.orderId, () =>
-                            onUpdateQuote(order, raw)
-                          );
-                        }
-                      }}
-                      className="h-9 px-3 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold cursor-pointer"
-                    >
-                      Update Tarif
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {order.status === 'MENUNGGU DRIVER' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runOrderAction(order.orderId, () =>
-                          onClaimOrder(order, displayName)
-                        )
-                      }
-                      className="min-h-[38px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
-                    >
-                      Ambil Order
-                    </button>
-                  )}
-
-                  {order.status === 'DIPICKUP' && nextStage && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runOrderAction(order.orderId, () =>
-                          onAdvanceStage(order, nextStage.next)
-                        )
-                      }
-                      className="min-h-[38px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
-                    >
-                      {nextStage.label}
-                    </button>
-                  )}
-
-                  {order.status === 'DIPICKUP' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runOrderAction(order.orderId, () =>
-                          onCompleteOrder(order)
-                        )
-                      }
-                      className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <PackageCheck className="w-3.5 h-3.5" /> Selesaikan
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenChat(order)}
-                    className="relative min-h-[38px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" /> Chat
-                    {unread > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#EAA32A] text-slate-950 text-[10px] font-extrabold tabular-nums">
-                        {unread}
-                      </span>
-                    )}
-                  </button>
-
-                  {order.status === 'DIPICKUP' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runOrderAction(order.orderId, () =>
-                          onReleaseOrder(order)
-                        )
-                      }
-                      className="min-h-[38px] px-3 rounded-xl border border-amber-300 text-amber-700 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" /> Lepas
-                    </button>
-                  )}
-
-                  {isAdmin && order.stage !== 'SELESAI' && order.stage !== 'BATAL' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runOrderAction(order.orderId, () =>
-                          onCancelOrder(order)
-                        )
-                      }
-                      className="min-h-[38px] px-3 rounded-xl border border-rose-300 text-rose-600 dark:text-rose-400 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <XCircle className="w-3.5 h-3.5" /> Batal
-                    </button>
-                  )}
-                </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                {displayName}
               </div>
-            );
-          })
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span
+                  className={`inline-block w-2 h-2 rounded-full ${
+                    isWorking ? 'bg-emerald-500' : 'bg-slate-400'
+                  }`}
+                />
+                {isAdmin
+                  ? 'Admin'
+                  : isWorking
+                  ? 'Status kerja aktif'
+                  : 'Status kerja tidak aktif'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-[11px] font-extrabold text-amber-700 dark:text-amber-300 inline-flex items-center gap-1 tabular-nums">
+              <Star className="w-3.5 h-3.5 fill-current" />
+              {avgRating}
+            </span>
+            {isAdmin && applications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAdminTab('drivers')}
+                className="px-2.5 py-1 rounded-lg bg-[#013880] text-white text-[11px] font-extrabold cursor-pointer"
+              >
+                {applications.length} Pending
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Tab Khusus Admin: Orderan Masuk | Kelola Driver */}
+        {isAdmin && (
+          <div className="grid grid-cols-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setAdminTab('orders')}
+              className={`relative py-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
+                adminTab === 'orders'
+                  ? 'text-[#013880] dark:text-[#EAA32A]'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Orderan Masuk ({incomingOrders.length})
+              {adminTab === 'orders' && (
+                <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab('drivers')}
+              className={`relative py-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
+                adminTab === 'drivers'
+                  ? 'text-[#013880] dark:text-[#EAA32A]'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Kelola Driver ({drivers.length})
+              {adminTab === 'drivers' && (
+                <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
+              )}
+            </button>
+          </div>
         )}
       </div>
+
+      {/* Konten Utama */}
+      {isAdmin && adminTab === 'drivers' ? (
+        <div className="p-4 sm:p-5 max-w-4xl mx-auto space-y-4">
+          {applications.length > 0 && (
+            <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 p-4 space-y-2.5">
+              <div className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                Pengajuan Driver Pending ({applications.length})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {applications.map((app) => (
+                  <div
+                    key={app.uid}
+                    className="rounded-xl bg-white dark:bg-[#1e293b] border border-amber-200/80 dark:border-amber-800/60 p-3 space-y-2 text-xs"
+                  >
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      {app.name} · {app.vehicle}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {app.email || app.uid}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void onApproveApplication(app)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRejectApplication(app)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Tolak
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Form Tambah / Edit Driver */}
+            <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold text-[#013880] dark:text-[#EAA32A]">
+                  Tambah / Edit Driver
+                </h2>
+                {partnerUid && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPartnerUid('');
+                      setPartnerName('');
+                      setPartnerEmail('');
+                      setPartnerVehicle('Motor');
+                      setPartnerSkills(['driver_motor']);
+                      setPartnerActive(true);
+                    }}
+                    className="text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={partnerUid}
+                onChange={(e) => setPartnerUid(e.target.value)}
+                placeholder="UID Firebase Partner"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-xs"
+              />
+              <input
+                type="text"
+                value={partnerName}
+                onChange={(e) => setPartnerName(e.target.value)}
+                placeholder="Nama Partner"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-xs"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="email"
+                  value={partnerEmail}
+                  onChange={(e) => setPartnerEmail(e.target.value)}
+                  placeholder="Email Google Partner"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-xs"
+                />
+                <select
+                  value={partnerVehicle}
+                  onChange={(e) =>
+                    setPartnerVehicle(e.target.value as DriverRecord['vehicle'])
+                  }
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-xs"
+                >
+                  <option value="Motor">Motor</option>
+                  <option value="Mobil">Mobil</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  Skill Layanan
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALL_SKILLS.map((sk) => {
+                    const checked = partnerSkills.includes(sk);
+                    return (
+                      <button
+                        key={sk}
+                        type="button"
+                        onClick={() =>
+                          setPartnerSkills((prev) =>
+                            checked ? prev.filter((x) => x !== sk) : [...prev, sk]
+                          )
+                        }
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                          checked
+                            ? 'bg-[#013880] text-white border-[#013880]'
+                            : 'bg-slate-50 dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {SKILL_LABELS[sk]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={partnerActive}
+                  onChange={(e) => setPartnerActive(e.target.checked)}
+                />
+                Aktifkan Partner
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!partnerUid.trim() || !partnerName.trim()) return;
+                  void onSaveDriver({
+                    uid: partnerUid.trim(),
+                    name: partnerName.trim(),
+                    email: partnerEmail.trim(),
+                    vehicle: partnerVehicle,
+                    active: partnerActive,
+                    skills: partnerSkills,
+                  });
+                }}
+                className="w-full min-h-[42px] rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <UserCheck className="w-4 h-4" /> Simpan Partner
+              </button>
+            </div>
+
+            {/* Daftar Driver Terdaftar */}
+            <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold text-[#013880] dark:text-[#EAA32A] inline-flex items-center gap-1.5">
+                  <Wrench className="w-4 h-4" /> Driver Terdaftar ({drivers.length})
+                </h2>
+                <span className="text-[11px] text-slate-400">Klik untuk edit</span>
+              </div>
+
+              {drivers.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">
+                  Belum ada driver terdaftar.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {drivers.map((d) => (
+                    <div
+                      key={d.uid}
+                      className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200/80 dark:border-slate-800 p-3 flex items-center justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectDriver(d)}
+                        className="text-left min-w-0 flex-1 cursor-pointer"
+                      >
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {d.name} ·{' '}
+                          <span className="font-semibold text-slate-500">
+                            {d.vehicle}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {(d.skills || []).map((s) => SKILL_LABELS[s]).join(', ') ||
+                            'Semua umum'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onSaveDriver({
+                            uid: d.uid,
+                            name: d.name,
+                            email: d.email,
+                            vehicle: d.vehicle,
+                            active: !d.active,
+                            skills: d.skills || [],
+                          })
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+                          d.active
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                            : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {d.active ? 'Aktif' : 'Off'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 sm:p-5 max-w-4xl mx-auto space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <h1 className="text-sm font-extrabold text-[#013880] dark:text-[#EAA32A]">
+              Orderan Masuk
+            </h1>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+              {incomingOrders.length} order
+            </span>
+          </div>
+
+          {!isWorking && !isAdmin ? (
+            <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-8 text-center space-y-3">
+              <div className="w-14 h-14 rounded-full bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] mx-auto flex items-center justify-center">
+                <Power className="w-6 h-6" />
+              </div>
+              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Status kerja tidak aktif
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Tekan <strong>Mulai Bekerja</strong> di bawah untuk melihat orderan yang masuk.
+              </p>
+            </div>
+          ) : incomingOrders.length === 0 ? (
+            <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+              Belum ada orderan masuk saat ini.
+            </div>
+          ) : (
+            incomingOrders.map((order) => {
+              const unread = unreadChatByOrderId[order.orderId] || 0;
+              const nextStage = NEXT_STAGE_MAP[order.stage];
+              const busy = busyOrderId === order.orderId;
+              const quoteVal = quoteDrafts[order.orderId] ?? String(order.priceRaw || '');
+
+              return (
+                <div
+                  key={order.orderId}
+                  className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 space-y-3 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-[#013880] dark:text-[#EAA32A]">
+                          {order.serviceName}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+                          #{order.orderId}
+                        </span>
+                        {order.paymentMethod === 'qris' && (
+                          <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 text-[10px] font-bold inline-flex items-center gap-1">
+                            <QrCode className="w-3 h-3" />
+                            {order.qrisPaymentStatus === 'verified'
+                              ? 'QRIS Verified'
+                              : order.qrisPaymentStatus === 'buyer_claimed'
+                              ? 'Klaim QRIS'
+                              : 'QRIS'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
+                        {order.customerName} ·{' '}
+                        <a
+                          href={`tel:${order.phone}`}
+                          className="inline-flex items-center gap-0.5 text-[#013880] dark:text-[#EAA32A] underline"
+                        >
+                          <Phone className="w-3 h-3" /> {order.phone}
+                        </a>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
+                        {order.estimatedPrice}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {order.stage}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] p-3 text-xs space-y-1 text-slate-700 dark:text-slate-200">
+                    <div className="flex items-start gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>{order.pickupAddress}</span>
+                    </div>
+                    {order.destination && order.destination !== '-' && (
+                      <div className="flex items-start gap-1.5">
+                        <Navigation className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0 mt-0.5" />
+                        <span>{order.destination}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <Clock className="w-3 h-3" /> {order.pickupTime}
+                      {order.distanceKm > 0 ? ` · ${order.distanceKm} km` : ''}
+                    </div>
+                    {order.notes && (
+                      <p className="text-[11px] whitespace-pre-line text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                        {order.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  {isAdmin && order.stage !== 'SELESAI' && order.stage !== 'BATAL' && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        value={quoteVal}
+                        onChange={(e) =>
+                          setQuoteDrafts((prev) => ({
+                            ...prev,
+                            [order.orderId]: e.target.value,
+                          }))
+                        }
+                        placeholder="Set tarif (Rp)"
+                        className="flex-1 h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700 text-xs tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const raw = Number(quoteVal);
+                          if (raw > 0) {
+                            void runOrderAction(order.orderId, () =>
+                              onUpdateQuote(order, raw)
+                            );
+                          }
+                        }}
+                        className="h-9 px-3 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold cursor-pointer"
+                      >
+                        Update Tarif
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {order.status === 'MENUNGGU DRIVER' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runOrderAction(order.orderId, () =>
+                            onClaimOrder(order, displayName)
+                          )
+                        }
+                        className="min-h-[38px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                      >
+                        Ambil Order
+                      </button>
+                    )}
+
+                    {order.status === 'DIPICKUP' && nextStage && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runOrderAction(order.orderId, () =>
+                            onAdvanceStage(order, nextStage.next)
+                          )
+                        }
+                        className="min-h-[38px] px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                      >
+                        {nextStage.label}
+                      </button>
+                    )}
+
+                    {order.status === 'DIPICKUP' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runOrderAction(order.orderId, () =>
+                            onCompleteOrder(order)
+                          )
+                        }
+                        className="min-h-[38px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <PackageCheck className="w-3.5 h-3.5" /> Selesaikan
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenChat(order)}
+                      className="relative min-h-[38px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" /> Chat
+                      {unread > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#EAA32A] text-slate-950 text-[10px] font-extrabold tabular-nums">
+                          {unread}
+                        </span>
+                      )}
+                    </button>
+
+                    {order.status === 'DIPICKUP' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runOrderAction(order.orderId, () =>
+                            onReleaseOrder(order)
+                          )
+                        }
+                        className="min-h-[38px] px-3 rounded-xl border border-amber-300 text-amber-700 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Lepas
+                      </button>
+                    )}
+
+                    {isAdmin && order.stage !== 'SELESAI' && order.stage !== 'BATAL' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runOrderAction(order.orderId, () =>
+                            onCancelOrder(order)
+                          )
+                        }
+                        className="min-h-[38px] px-3 rounded-xl border border-rose-300 text-rose-600 dark:text-rose-400 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Batal
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
 
       {/* Bottom Action Bar */}
       <div className="fixed bottom-16 lg:bottom-0 left-0 right-0 z-30 px-4 py-2.5 bg-white/95 dark:bg-[#1e293b]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800">
@@ -604,14 +876,14 @@ export function DriverBoardScreen({
         </div>
       </div>
 
-      {/* Drawer Menu (Saldo, Skill, Riwayat & Kelola Partner Admin) */}
+      {/* Drawer Menu */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
           <div
             className="fixed inset-0 bg-black/50"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative z-10 w-80 max-w-[85vw] bg-white dark:bg-[#1e293b] h-full overflow-y-auto p-5 space-y-5 shadow-2xl">
+          <aside className="relative z-10 w-80 max-w-[85vw] bg-white dark:bg-[#1e293b] h-full overflow-y-auto p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
                 <div className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -630,16 +902,36 @@ export function DriverBoardScreen({
               </button>
             </div>
 
-            <div className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] p-3 text-xs space-y-1">
-              <div className="flex items-center gap-1.5 font-bold text-[#013880] dark:text-[#EAA32A]">
+            {/* Rekap Saldo & Komisi (Fee disembunyikan untuk Partner) */}
+            <div className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200/70 dark:border-slate-800 p-3.5 text-xs space-y-2">
+              <div className="flex items-center gap-1.5 font-extrabold text-[#013880] dark:text-[#EAA32A]">
                 <Wallet className="w-3.5 h-3.5" /> Rekap Saldo &amp; Komisi
               </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
-                Payout 85%: {formatRupiah(financeSummary.driverPayout)} · Fee 15%:{' '}
-                {formatRupiah(financeSummary.adminFee)}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                Order selesai: {financeSummary.count}
+              <div className="space-y-1 text-[11px] tabular-nums">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {isAdmin ? 'Payout Driver (85%)' : 'Payout Kamu (85%)'}
+                  </span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    {formatRupiah(financeSummary.driverPayout)}
+                  </span>
+                </div>
+                {isAdmin && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Fee Admin (15%)
+                    </span>
+                    <span className="font-bold text-[#013880] dark:text-[#EAA32A]">
+                      {formatRupiah(financeSummary.adminFee)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400">Order selesai</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {financeSummary.count}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -695,6 +987,20 @@ export function DriverBoardScreen({
               </div>
             )}
 
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminTab('drivers');
+                  setDrawerOpen(false);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold text-[#013880] dark:text-[#EAA32A] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <span>Buka Kelola Driver</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -706,151 +1012,6 @@ export function DriverBoardScreen({
               <span>Kembali ke Akun</span>
               <ChevronRight className="w-4 h-4" />
             </button>
-
-            {isAdmin && (
-              <div className="space-y-4 pt-3 border-t border-slate-200 dark:border-slate-800">
-                <div className="text-xs font-extrabold text-[#013880] dark:text-[#EAA32A] flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5" /> Kelola Partner
-                </div>
-
-                {applications.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                      Pending ({applications.length})
-                    </div>
-                    {applications.map((app) => (
-                      <div
-                        key={app.uid}
-                        className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-2.5 space-y-2 text-[11px]"
-                      >
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {app.name} · {app.vehicle}
-                        </div>
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void onApproveApplication(app)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void onRejectApplication(app)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
-                          >
-                            Tolak
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="space-y-2 text-xs">
-                  <input
-                    type="text"
-                    value={partnerUid}
-                    onChange={(e) => setPartnerUid(e.target.value)}
-                    placeholder="UID Firebase Partner"
-                    className="w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700"
-                  />
-                  <input
-                    type="text"
-                    value={partnerName}
-                    onChange={(e) => setPartnerName(e.target.value)}
-                    placeholder="Nama Partner"
-                    className="w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700"
-                  />
-                  <input
-                    type="email"
-                    value={partnerEmail}
-                    onChange={(e) => setPartnerEmail(e.target.value)}
-                    placeholder="Email Google Partner"
-                    className="w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-700"
-                  />
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {ALL_SKILLS.map((sk) => {
-                      const checked = partnerSkills.includes(sk);
-                      return (
-                        <button
-                          key={sk}
-                          type="button"
-                          onClick={() =>
-                            setPartnerSkills((prev) =>
-                              checked ? prev.filter((x) => x !== sk) : [...prev, sk]
-                            )
-                          }
-                          className={`px-2 py-1.5 rounded-lg border text-[10px] font-bold text-left cursor-pointer ${
-                            checked
-                              ? 'bg-[#013880] text-white border-[#013880]'
-                              : 'bg-slate-50 dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          {SKILL_LABELS[sk]}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <label className="flex items-center gap-2 text-[11px] font-bold">
-                    <input
-                      type="checkbox"
-                      checked={partnerActive}
-                      onChange={(e) => setPartnerActive(e.target.checked)}
-                    />
-                    Aktifkan Partner
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!partnerUid.trim() || !partnerName.trim()) return;
-                      void onSaveDriver({
-                        uid: partnerUid.trim(),
-                        name: partnerName.trim(),
-                        email: partnerEmail.trim(),
-                        vehicle: partnerVehicle,
-                        active: partnerActive,
-                        skills: partnerSkills,
-                      });
-                    }}
-                    className="w-full h-9 rounded-xl bg-[#013880] text-white font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <UserCheck className="w-3.5 h-3.5" /> Simpan Partner
-                  </button>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
-                    <Wrench className="w-3 h-3" /> Partner ({drivers.length})
-                  </div>
-                  {drivers.map((d) => (
-                    <button
-                      key={d.uid}
-                      type="button"
-                      onClick={() => {
-                        setPartnerUid(d.uid);
-                        setPartnerName(d.name);
-                        setPartnerEmail(d.email);
-                        setPartnerVehicle(d.vehicle);
-                        setPartnerActive(d.active);
-                        setPartnerSkills(d.skills || []);
-                      }}
-                      className="w-full text-left px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 text-[11px] flex items-center justify-between cursor-pointer"
-                    >
-                      <span className="font-bold truncate">{d.name}</span>
-                      <span
-                        className={`inline-flex items-center gap-1 font-bold ${
-                          d.active ? 'text-emerald-600' : 'text-slate-400'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        {d.active ? 'Aktif' : 'Off'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </aside>
         </div>
       )}
