@@ -169,7 +169,7 @@ export function DriverBoardScreen({
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, string>>({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
-  // Admin Proof Modal (di kartu order, bukan di room chat)
+  // Admin Proof Modal (dipicu dari kartu order)
   const [proofOrder, setProofOrder] = useState<OrderRecord | null>(null);
   const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
@@ -270,7 +270,6 @@ export function DriverBoardScreen({
       if (o.status !== 'MENUNGGU DRIVER') return false;
       if (!isWorking && !isAdmin) return false;
       if (isAdmin) return true;
-      // Partner tidak melihat order QRIS sebelum diverifikasi admin
       if (isOrderWaitingQrisApproval(o)) return false;
       const req = getRequiredSkill(o.serviceName);
       if (!req) return true;
@@ -433,7 +432,6 @@ export function DriverBoardScreen({
           </div>
         </div>
 
-        {/* Tab Khusus Admin */}
         {isAdmin && (
           <div className="grid grid-cols-2 border-t border-slate-100 dark:border-slate-800">
             <button
@@ -511,7 +509,6 @@ export function DriverBoardScreen({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Form Tambah / Edit Driver */}
             <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-[#013880] dark:text-[#EAA32A]">
@@ -626,7 +623,6 @@ export function DriverBoardScreen({
               </button>
             </div>
 
-            {/* Daftar Driver Terdaftar */}
             <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-[#013880] dark:text-[#EAA32A] inline-flex items-center gap-1.5">
@@ -783,19 +779,19 @@ export function DriverBoardScreen({
                     )}
                   </div>
 
-                  {/* Kontrol Bukti TF & Verifikasi QRIS (Khusus Admin, di kartu order) */}
+                  {/* Panel Bukti TF & Verifikasi QRIS tepat di lokasi kotak kuning */}
                   {isAdmin && waitingQris && (
                     <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                        Pembayaran QRIS belum terverifikasi.
-                      </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        QRIS belum terverifikasi
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setProofOrder(order)}
-                          className="h-7 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          className="h-8 px-3 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <Eye className="w-3 h-3" /> Lihat Bukti TF
+                          <Eye className="w-3.5 h-3.5" /> Lihat Bukti TF
                         </button>
                         {onVerifyQris && (
                           <button
@@ -806,9 +802,9 @@ export function DriverBoardScreen({
                                 onVerifyQris(order)
                               )
                             }
-                            className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                            className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            Verifikasi QRIS
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Verifikasi QRIS
                           </button>
                         )}
                       </div>
@@ -1059,7 +1055,6 @@ export function DriverBoardScreen({
               </button>
             </div>
 
-            {/* Rekap Saldo & Komisi (Fee disembunyikan untuk Partner) */}
             <div className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200/70 dark:border-slate-800 p-3.5 text-xs space-y-2">
               <div className="flex items-center gap-1.5 font-extrabold text-[#013880] dark:text-[#EAA32A]">
                 <Wallet className="w-3.5 h-3.5" /> Rekap Saldo &amp; Komisi
