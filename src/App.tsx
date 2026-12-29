@@ -1181,7 +1181,7 @@ function MainApp() {
         console.warn('Hapus payment_proofs/latest dilewati:', err);
       }
 
-      // 2. Bersihkan lampiran gambar di messages chat
+      // 2. Bersihkan lampiran gambar di messages chat (tanpa mengirim/mengganti teks otomatis)
       try {
         const msgsSnap = await getDocs(
           collection(db, 'orders', order.orderId, 'messages')
@@ -1193,16 +1193,14 @@ function MainApp() {
             data.imageUrl || data.imageBase64 || data.attachmentUrl
           );
           if (!hasImage) return;
-          const updates: Record<string, unknown> = {
-            imageUrl: deleteField(),
-            imageBase64: deleteField(),
-            attachmentUrl: deleteField(),
-            proofCleared: true,
-          };
-          if (!data.text || String(data.text).trim() === '') {
-            updates.text = 'Bukti transfer telah diverifikasi & dihapus.';
-          }
-          cleanupTasks.push(updateDoc(msgDoc.ref, updates));
+          cleanupTasks.push(
+            updateDoc(msgDoc.ref, {
+              imageUrl: deleteField(),
+              imageBase64: deleteField(),
+              attachmentUrl: deleteField(),
+              proofCleared: true,
+            })
+          );
         });
         if (cleanupTasks.length > 0) {
           await Promise.allSettled(cleanupTasks);
@@ -1210,11 +1208,6 @@ function MainApp() {
       } catch (err) {
         console.warn('Pembersihan bukti TF sementara dilewati:', err);
       }
-
-      await sendOrderChatNotice(
-        order,
-        'Pembayaran QRIS terverifikasi. Bukti transfer privat & lampiran sementara sudah dibersihkan.'
-      );
 
       setChatOrder((prev) =>
         prev && prev.orderId === order.orderId
@@ -1226,9 +1219,9 @@ function MainApp() {
             }
           : prev
       );
-      showToast('Pembayaran QRIS terverifikasi & bukti TF dibersihkan.');
+      showToast('Pembayaran QRIS terverifikasi.');
     },
-    [user, isAdmin, sendOrderChatNotice, showToast]
+    [user, isAdmin, showToast]
   );
 
   const handleSaveDriver = async (driver: {
