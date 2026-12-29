@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  ExternalLink,
   Eye,
   LogIn,
   MapPin,
@@ -127,6 +128,79 @@ function isOrderWaitingQrisApproval(order: OrderRecord): boolean {
     (order.paymentMethod || '').toLowerCase() === 'qris' &&
     order.qrisPaymentStatus !== 'verified'
   );
+}
+
+interface MapActionLink {
+  label: string;
+  href: string;
+}
+
+function extractSafeHttpUrl(raw: string): string | null {
+  const match = raw.match(/https?:\/\/[^\s)]+/i);
+  if (!match) return null;
+  try {
+    const parsed = new URL(match[0]);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function buildMapsSearchUrl(queryText: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryText)}`;
+}
+
+function getOrderMapLinks(order: OrderRecord): MapActionLink[] {
+  const links: MapActionLink[] = [];
+  const rawMaps = (order.mapsLink || '').trim();
+
+  if (rawMaps && !rawMaps.toLowerCase().startsWith('manual')) {
+    const lines = rawMaps.split(/\r?\n/).filter(Boolean);
+    lines.forEach((line, idx) => {
+      const url = extractSafeHttpUrl(line);
+      if (!url) return;
+      const lower = line.toLowerCase();
+      const label =
+        lower.includes('titik 1') || lower.includes('jemput') || lower.includes('beli')
+          ? 'GMaps Jemput'
+          : lower.includes('titik 2') || lower.includes('tujuan') || lower.includes('antar')
+          ? 'GMaps Tujuan'
+          : lines.length > 1
+          ? `GMaps Titik ${idx + 1}`
+          : 'Buka GMaps';
+      links.push({ label, href: url });
+    });
+  }
+
+  if (links.length > 0) return links;
+
+  const coordMatch = rawMaps.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+  if (coordMatch) {
+    return [
+      {
+        label: 'Buka GMaps',
+        href: buildMapsSearchUrl(`${coordMatch[1]},${coordMatch[2]}`),
+      },
+    ];
+  }
+
+  const fallback: MapActionLink[] = [];
+  if (order.pickupAddress && order.pickupAddress.trim() !== '-') {
+    fallback.push({
+      label: 'GMaps Jemput',
+      href: buildMapsSearchUrl(order.pickupAddress.trim()),
+    });
+  }
+  if (order.destination && order.destination.trim() !== '-') {
+    fallback.push({
+      label: 'GMaps Tujuan',
+      href: buildMapsSearchUrl(order.destination.trim()),
+    });
+  }
+  return fallback;
 }
 
 const NEXT_STAGE_MAP: Partial<Record<OrderStage, { next: OrderStage; label: string }>> = {
@@ -721,6 +795,7 @@ export function DriverBoardScreen({
               const busy = busyOrderId === order.orderId;
               const quoteVal = quoteDrafts[order.orderId] ?? String(order.priceRaw || '');
               const waitingQris = isOrderWaitingQrisApproval(order);
+              const mapLinks = getOrderMapLinks(order);
 
               return (
                 <div
@@ -757,7 +832,7 @@ export function DriverBoardScreen({
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] p-3 text-xs space-y-1 text-slate-700 dark:text-slate-200">
+                  <div className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] p-3 text-xs space-y-1.5 text-slate-700 dark:text-slate-200">
                     <div className="flex items-start gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                       <span>{order.pickupAddress}</span>
@@ -766,6 +841,22 @@ export function DriverBoardScreen({
                       <div className="flex items-start gap-1.5">
                         <Navigation className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0 mt-0.5" />
                         <span>{order.destination}</span>
+                      </div>
+                    )}
+                    {mapLinks.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {mapLinks.map((link) => (
+                          <a
+                            key={`${order.orderId}-${link.label}`}
+                            href={link.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[#eaf1fa] dark:bg-[#1e293b] border border-[#013880]/25 dark:border-[#EAA32A]/40 text-[#013880] dark:text-[#EAA32A] text-[11px] font-extrabold hover:bg-[#dce8f7] dark:hover:bg-slate-800 transition-colors"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            {link.label}
+                          </a>
+                        ))}
                       </div>
                     )}
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
