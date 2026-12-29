@@ -3,8 +3,6 @@ import type { User } from 'firebase/auth';
 import {
   addDoc,
   collection,
-  deleteDoc,
-  doc,
   limit,
   onSnapshot,
   orderBy,
@@ -13,29 +11,22 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import {
-  AlertTriangle,
   Camera,
   Check,
-  CheckCircle2,
   Copy,
-  Eye,
   ImagePlus,
   Loader2,
   MessageCircle,
-  QrCode,
   Send,
   Shield,
-  Trash2,
   X,
 } from 'lucide-react';
-import { formatRupiah } from '../lib/constants';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { playChime, sendBrowserNotification } from '../lib/sfx';
 import type {
   OrderChatRole,
   OrderMessageRecord,
   OrderRecord,
-  QrisPaymentStatus,
 } from '../types';
 
 interface OrderChatModalProps {
@@ -56,13 +47,6 @@ type ChatMessageWithImage = OrderMessageRecord & {
   imageUrl?: string;
 };
 
-interface PaymentProofDoc {
-  imageDataUrl: string;
-  mimeType?: string;
-}
-
-const DEFAULT_QRIS_IMAGE_URL = '/qris-maride.jpg';
-
 const QUICK_REPLIES: Record<OrderChatRole, string[]> = {
   buyer: [
     'Saya sudah di titik jemput.',
@@ -79,42 +63,6 @@ const QUICK_REPLIES: Record<OrderChatRole, string[]> = {
     'Silakan koordinasi di room ini ya.',
   ],
 };
-
-function isQrisRelevantOrder(order: OrderRecord): boolean {
-  const hay = `${order.serviceName} ${order.notes || ''} ${order.paymentMethod || ''}`.toLowerCase();
-  return hay.includes('qris') || hay.includes('jastip') || hay.includes('belanja');
-}
-
-function getQrisStatus(order: OrderRecord): QrisPaymentStatus {
-  if (order.qrisPaymentStatus === 'verified') return 'verified';
-  if (order.qrisPaymentStatus === 'buyer_claimed') return 'buyer_claimed';
-  return 'unpaid';
-}
-
-function getQrisBadgeMeta(status: QrisPaymentStatus): {
-  label: string;
-  className: string;
-} {
-  if (status === 'verified') {
-    return {
-      label: 'QRIS Terverifikasi',
-      className:
-        'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/70',
-    };
-  }
-  if (status === 'buyer_claimed') {
-    return {
-      label: 'Menunggu Cek Bukti QRIS',
-      className:
-        'bg-blue-50 text-[#013880] border-blue-200/80 dark:bg-blue-950/50 dark:text-blue-200 dark:border-blue-800/70',
-    };
-  }
-  return {
-    label: 'Belum Bayar QRIS',
-    className:
-      'bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-[#EAA32A] dark:border-amber-800/60',
-  };
-}
 
 function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString('id-ID', {
@@ -159,7 +107,7 @@ async function compressImageFile(file: File): Promise<string> {
   }
 
   if (output.length > 350000) {
-    throw new Error('Ukuran foto nota terlalu besar. Coba ambil ulang lebih dekat.');
+    throw new Error('Ukuran foto terlalu besar. Coba ambil ulang lebih dekat.');
   }
 
   return output;
@@ -172,21 +120,14 @@ export function OrderChatModal({
   isAdmin,
   isDriver,
   driverDisplayName,
-  qrisImageUrl,
   onClose,
   onToast,
-  onClaimQris,
-  onVerifyQris,
 }: OrderChatModalProps) {
   const [messages, setMessages] = useState<ChatMessageWithImage[]>([]);
-  const [privateProof, setPrivateProof] = useState<PaymentProofDoc | null>(null);
   const [draft, setDraft] = useState('');
   const [imageDraft, setImageDraft] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
-  const [qrisModalOpen, setQrisModalOpen] = useState(false);
-  const [qrisImgBroken, setQrisImgBroken] = useState(false);
   const [sending, setSending] = useState(false);
-  const [qrisBusy, setQrisBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
@@ -203,18 +144,11 @@ export function OrderChatModal({
     ? 'driver'
     : 'buyer';
 
-  const canViewPrivateProof = Boolean(
-    user && order && (isAdmin || order.ownerUid === user.uid)
-  );
-
-  // Listener pesan chat
   useEffect(() => {
     if (!open || !order || order.source === 'local' || !user) {
       setMessages([]);
       setImageDraft(null);
       setPreviewImage(null);
-      setQrisModalOpen(false);
-      setQrisImgBroken(false);
       setChatError(null);
       initializedRef.current = false;
       seenIdsRef.current.clear();
@@ -256,7 +190,7 @@ export function OrderChatModal({
           );
           if (incomingNew.length > 0) {
             const latest = incomingNew[incomingNew.length - 1];
-            const summary = latest.text || (latest.imageUrl ? 'Mengirim foto nota' : 'Pesan baru');
+            const summary = latest.text || (latest.imageUrl ? 'Mengirim gambar' : 'Pesan baru');
             playChime('diambil');
             sendBrowserNotification(
               `Chat Order ${order.orderId}`,
@@ -287,57 +221,19 @@ export function OrderChatModal({
     return unsub;
   }, [open, order, user, onToast]);
 
-  // Listener bukti/nota privat QRIS (hanya admin & pemilik order)
-  useEffect(() => {
-    if (!open || !order || order.source === 'local' || !canViewPrivateProof) {
-      setPrivateProof(null);
-      return;
-    }
-
-    const proofRef = doc(db, 'orders', order.orderId, 'payment_proofs', 'latest');
-    const unsub = onSnapshot(
-      proofRef,
-      (snap) => {
-        if (!snap.exists()) {
-          setPrivateProof(null);
-          return;
-        }
-        const data = snap.data() as Record<string, unknown>;
-        if (typeof data.imageDataUrl === 'string' && data.imageDataUrl.length > 0) {
-          setPrivateProof({
-            imageDataUrl: data.imageDataUrl,
-            mimeType: typeof data.mimeType === 'string' ? data.mimeType : undefined,
-          });
-        } else {
-          setPrivateProof(null);
-        }
-      },
-      () => {
-        setPrivateProof(null);
-      }
-    );
-
-    return unsub;
-  }, [open, order, canViewPrivateProof]);
-
   useEffect(() => {
     if (!open) return;
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, imageDraft, privateProof, open]);
+  }, [messages.length, imageDraft, open]);
 
   const receiptCount = useMemo(
-    () => messages.filter((m) => Boolean(m.imageUrl)).length + (privateProof ? 1 : 0),
-    [messages, privateProof]
+    () => messages.filter((m) => Boolean(m.imageUrl)).length,
+    [messages]
   );
 
   if (!open || !order) return null;
 
   const canChat = Boolean(user && order.source !== 'local');
-  const isOrderActive = order.status === 'MENUNGGU DRIVER' || order.status === 'DIPICKUP';
-  const qrisRelevant = isQrisRelevantOrder(order);
-  const qrisStatus = getQrisStatus(order);
-  const qrisBadge = getQrisBadgeMeta(qrisStatus);
-  const resolvedQrisUrl = qrisImageUrl || DEFAULT_QRIS_IMAGE_URL;
 
   const handleCopyOrderId = () => {
     if (typeof navigator === 'undefined' || !navigator.clipboard) return;
@@ -345,82 +241,6 @@ export function OrderChatModal({
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1600);
     });
-  };
-
-  const handleDeletePrivateProof = async () => {
-    if (!canViewPrivateProof || !order || order.source === 'local') return;
-    try {
-      await deleteDoc(doc(db, 'orders', order.orderId, 'payment_proofs', 'latest'));
-      setPrivateProof(null);
-      onToast('Bukti nota QRIS dihapus.');
-    } catch (err) {
-      handleFirestoreError(
-        err,
-        OperationType.DELETE,
-        `orders/${order.orderId}/payment_proofs/latest`
-      );
-    }
-  };
-
-  const handleQrisAction = async (mode: 'claim' | 'verify') => {
-    if (!canChat || qrisBusy) return;
-
-    if (mode === 'verify') {
-      if (!isAdmin) return;
-      if (receiptCount === 0) {
-        const ok = window.confirm(
-          'Belum ada foto nota/bukti bayar. Yakin ingin menandai QRIS sebagai Terverifikasi?'
-        );
-        if (!ok) return;
-      }
-    }
-
-    setQrisBusy(true);
-    setChatError(null);
-    try {
-      if (mode === 'claim' && onClaimQris) {
-        await onClaimQris(order);
-        await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
-          orderId: order.orderId,
-          senderUid: user!.uid,
-          senderRole: 'buyer',
-          senderName: (order.customerName || 'Pelanggan').slice(0, 60),
-          text:
-            receiptCount > 0
-              ? 'Saya sudah klaim bayar QRIS (bukti foto sudah dikirim). Mohon dicek ya.'
-              : 'Saya sudah klaim bayar QRIS. Saya kirimkan foto bukti/nota ya.',
-          createdAt: serverTimestamp(),
-        });
-        setQrisModalOpen(false);
-      } else if (mode === 'verify' && onVerifyQris) {
-        await onVerifyQris(order);
-        if (privateProof) {
-          try {
-            await deleteDoc(doc(db, 'orders', order.orderId, 'payment_proofs', 'latest'));
-            setPrivateProof(null);
-          } catch {
-            // abaikan jika sudah terhapus
-          }
-        }
-        await addDoc(collection(db, 'orders', order.orderId, 'messages'), {
-          orderId: order.orderId,
-          senderUid: user!.uid,
-          senderRole: 'admin',
-          senderName: (
-            driverDisplayName ||
-            user!.displayName ||
-            'Admin MaRide'
-          ).slice(0, 60),
-          text: 'Pembayaran QRIS sudah diverifikasi & bukti nota dihapus.',
-          createdAt: serverTimestamp(),
-        });
-      }
-    } catch (err) {
-      setChatError('Gagal memperbarui status QRIS. Periksa izin Firestore Rules.');
-      handleFirestoreError(err, OperationType.UPDATE, `orders/${order.orderId}`);
-    } finally {
-      setQrisBusy(false);
-    }
   };
 
   const handleImagePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -467,7 +287,7 @@ export function OrderChatModal({
         senderUid: user.uid,
         senderRole,
         senderName,
-        text: cleanText || (cleanImage ? 'Nota jastip' : ''),
+        text: cleanText,
         createdAt: serverTimestamp(),
       };
       if (cleanImage) {
@@ -478,7 +298,7 @@ export function OrderChatModal({
       setDraft('');
       setImageDraft(null);
     } catch (err) {
-      setChatError('Pesan/nota gagal terkirim. Periksa izin room chat & Firestore Rules.');
+      setChatError('Pesan/gambar gagal terkirim. Periksa izin room chat & Firestore Rules.');
       onToast('Gagal mengirim pesan. Periksa izin room chat.');
       handleFirestoreError(err, OperationType.CREATE, `orders/${order.orderId}/messages`);
     } finally {
@@ -539,69 +359,19 @@ export function OrderChatModal({
         </header>
 
         {/* Privacy Notice */}
-        <div className="px-4 py-2 bg-blue-50/90 dark:bg-blue-950/30 border-b border-blue-200/70 dark:border-blue-900/60 text-[11px] text-slate-700 dark:text-slate-300 flex items-center gap-2 shrink-0">
-          <Shield className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-          <span>Nomor WA disembunyikan. Bukti QRIS privat hanya terlihat oleh Admin &amp; Buyer.</span>
-        </div>
-
-        {/* Status & Verifikasi QRIS */}
-        {qrisRelevant && canChat && (
-          <div className="px-4 py-2 bg-white dark:bg-[#111827] border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${qrisBadge.className}`}
-              >
-                {qrisStatus === 'verified' ? (
-                  <CheckCircle2 className="w-3 h-3" />
-                ) : (
-                  <QrCode className="w-3 h-3" />
-                )}
-                {qrisBadge.label}
-              </span>
-              <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                {receiptCount > 0 ? `${receiptCount} foto nota` : 'Belum ada foto nota'}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {isOrderActive && qrisStatus !== 'verified' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQrisImgBroken(false);
-                    setQrisModalOpen(true);
-                  }}
-                  className="h-7 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Eye className="w-3 h-3" />
-                  Lihat QRIS
-                </button>
-              )}
-
-              {senderRole === 'buyer' && qrisStatus === 'unpaid' && onClaimQris && (
-                <button
-                  type="button"
-                  disabled={qrisBusy}
-                  onClick={() => void handleQrisAction('claim')}
-                  className="h-7 px-2.5 rounded-lg bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer"
-                >
-                  Saya Sudah Bayar QRIS
-                </button>
-              )}
-
-              {isAdmin && qrisStatus !== 'verified' && onVerifyQris && (
-                <button
-                  type="button"
-                  disabled={qrisBusy}
-                  onClick={() => void handleQrisAction('verify')}
-                  className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-semibold cursor-pointer"
-                >
-                  Verifikasi QRIS
-                </button>
-              )}
-            </div>
+        <div className="px-4 py-2 bg-blue-50/90 dark:bg-blue-950/30 border-b border-blue-200/70 dark:border-blue-900/60 text-[11px] text-slate-700 dark:text-slate-300 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield className="w-3.5 h-3.5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+            <span className="truncate">
+              Nomor WA disembunyikan. Koordinasi &amp; lampiran gambar di room ini.
+            </span>
           </div>
-        )}
+          {receiptCount > 0 && (
+            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+              {receiptCount} foto
+            </span>
+          )}
+        </div>
 
         {/* Inline Error Banner */}
         {chatError && (
@@ -612,37 +382,6 @@ export function OrderChatModal({
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3 bg-[#f2f5fa] dark:bg-[#0b101b]">
-          {/* Kartu Bukti/Nota Privat QRIS */}
-          {canViewPrivateProof && privateProof && (
-            <div className="rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold text-amber-900 dark:text-[#EAA32A]">
-                  Bukti Transfer QRIS Privat (Admin &amp; Buyer)
-                </span>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => void handleDeletePrivateProof()}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" /> Hapus Bukti
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewImage(privateProof.imageDataUrl)}
-                className="block rounded-xl overflow-hidden border border-amber-300/60 cursor-pointer"
-              >
-                <img
-                  src={privateProof.imageDataUrl}
-                  alt="Bukti transfer QRIS privat"
-                  className="max-h-52 w-auto object-contain bg-white"
-                />
-              </button>
-            </div>
-          )}
-
           {order.source === 'local' ? (
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
               Room chat hanya tersedia untuk pesanan yang tersimpan di server.
@@ -651,9 +390,9 @@ export function OrderChatModal({
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
               Memuat percakapan...
             </div>
-          ) : messages.length === 0 && !privateProof ? (
+          ) : messages.length === 0 ? (
             <div className="text-center text-xs text-slate-500 dark:text-slate-400 py-10">
-              Belum ada pesan. Mulai koordinasi titik jemput atau kirim foto nota jastip.
+              Belum ada pesan. Mulai koordinasi titik jemput atau kirim gambar.
             </div>
           ) : (
             messages.map((msg) => {
@@ -698,7 +437,7 @@ export function OrderChatModal({
                       >
                         <img
                           src={msg.imageUrl}
-                          alt="Nota jastip"
+                          alt="Lampiran gambar"
                           className="max-h-52 w-auto object-cover"
                         />
                       </button>
@@ -733,12 +472,12 @@ export function OrderChatModal({
           <div className="px-3 pt-2.5 bg-white dark:bg-[#0f172a] flex items-center gap-2.5 shrink-0">
             <img
               src={imageDraft}
-              alt="Preview nota"
+              alt="Preview gambar"
               className="w-14 h-14 rounded-xl object-cover border border-slate-200 dark:border-slate-700"
             />
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                Foto nota siap dikirim
+                Gambar siap dikirim
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Boleh tambah catatan di sebelah atau langsung kirim.
@@ -780,7 +519,7 @@ export function OrderChatModal({
             disabled={!canChat || sending}
             onClick={() => galleryInputRef.current?.click()}
             className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-            aria-label="Upload gambar nota dari galeri"
+            aria-label="Upload gambar dari galeri"
             title="Upload gambar"
           >
             <ImagePlus className="w-4 h-4" />
@@ -791,7 +530,7 @@ export function OrderChatModal({
             disabled={!canChat || sending}
             onClick={() => cameraInputRef.current?.click()}
             className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-            aria-label="Ambil foto nota dengan kamera"
+            aria-label="Ambil foto dengan kamera"
             title="Gunakan kamera"
           >
             <Camera className="w-4 h-4" />
@@ -805,7 +544,7 @@ export function OrderChatModal({
             maxLength={500}
             placeholder={
               canChat
-                ? 'Tulis pesan atau catatan nota...'
+                ? 'Tulis pesan atau catatan...'
                 : 'Sesi chat belum tersedia'
             }
             className="flex-1 min-w-0 h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-base sm:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40"
@@ -825,97 +564,6 @@ export function OrderChatModal({
         </form>
       </div>
 
-      {/* QRIS Payment Modal */}
-      {qrisModalOpen && (
-        <div
-          className="fixed inset-0 z-[90] bg-slate-950/75 flex items-center justify-center p-4"
-          onClick={() => setQrisModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-4 space-y-3.5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <QrCode className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Pembayaran QRIS MaRide
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setQrisModalOpen(false)}
-                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer"
-                aria-label="Tutup QRIS"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 p-3 flex flex-col items-center justify-center min-h-[210px]">
-              {!qrisImgBroken ? (
-                <img
-                  src={resolvedQrisUrl}
-                  alt="Kode QRIS MaRide"
-                  onError={() => setQrisImgBroken(true)}
-                  className="max-h-56 w-auto rounded-lg object-contain"
-                />
-              ) : (
-                <div className="text-center space-y-1.5 px-2">
-                  <AlertTriangle className="w-6 h-6 text-amber-500 mx-auto" />
-                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    Gambar QRIS belum dipasang di <code>public/qris-maride.jpg</code>
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Minta QRIS terbaru ke admin/partner di chat ini, lalu kirim foto bukti bayar.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="text-xs space-y-1 text-slate-600 dark:text-slate-300">
-              <div className="flex items-center justify-between">
-                <span>ID Order</span>
-                <span className="font-mono font-bold">{order.orderId}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Estimasi Nominal</span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  {order.priceRaw > 0 ? formatRupiah(order.priceRaw) : order.estimatedPrice}
-                </span>
-              </div>
-            </div>
-
-            <p className="text-[11px] text-amber-800 dark:text-[#EAA32A] bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/60 rounded-xl px-3 py-2">
-              Status QRIS belum otomatis terhubung ke bank. Setelah bayar, kirim foto bukti/nota di chat lalu klik klaim.
-            </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setQrisModalOpen(false);
-                  galleryInputRef.current?.click();
-                }}
-                className="flex-1 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer"
-              >
-                Upload Bukti
-              </button>
-              {senderRole === 'buyer' && qrisStatus === 'unpaid' && onClaimQris && (
-                <button
-                  type="button"
-                  disabled={qrisBusy}
-                  onClick={() => void handleQrisAction('claim')}
-                  className="flex-1 h-9 rounded-xl bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-                >
-                  Saya Sudah Bayar QRIS
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Fullscreen Image Lightbox */}
       {previewImage && (
         <div
@@ -926,13 +574,13 @@ export function OrderChatModal({
             type="button"
             onClick={() => setPreviewImage(null)}
             className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
-            aria-label="Tutup preview nota"
+            aria-label="Tutup preview gambar"
           >
             <X className="w-5 h-5" />
           </button>
           <img
             src={previewImage}
-            alt="Preview nota penuh"
+            alt="Preview gambar penuh"
             className="max-h-[85dvh] max-w-full rounded-xl object-contain"
             onClick={(e) => e.stopPropagation()}
           />
