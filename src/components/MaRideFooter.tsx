@@ -10,29 +10,40 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { CONTACT_WHATSAPP_DISPLAY, getWhatsAppUrl } from '../lib/constants';
-import type { TabName } from '../types';
 import { BrandMark } from './BrandMark';
 
-interface MaRideFooterProps {
-  onGoTab: (tab: TabName) => void;
-  onOpenOrder?: (serviceId: 'Ojek Motor' | 'Anjem Mobil' | 'Jasa Belanja (Titip Beli)') => void;
+export type MaRideNavTarget =
+  | 'home'
+  | 'tarif'
+  | 'aktivitas'
+  | 'ulasan'
+  | 'akun'
+  | 'chat'
+  | 'open-trip'
+  | 'service-catalog'
+  | 'order-motor'
+  | 'order-mobil'
+  | 'order-jastip'
+  | 'travel'
+  | 'open_trip'
+  | 'driver_board'
+  | 'account'
+  | 'order';
+
+export interface MaRideFooterProps {
+  onNavigate: (target: MaRideNavTarget) => void;
+  onOpenGuide: () => void;
 }
 
 type FooterInfoModal = 'dukungan' | 'bantuan' | 'tentang' | null;
 
-export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
-  const [activeModal, setActiveModal] = useState<FooterInfoModal>(null);
+const WHATSAPP_DISPLAY = '0857-4582-9104';
+const WHATSAPP_URL =
+  'https://wa.me/6285745829104?text=' +
+  encodeURIComponent('Halo MaRide, saya ingin bertanya.');
 
-  const handleOpenService = (
-    serviceId: 'Ojek Motor' | 'Anjem Mobil' | 'Jasa Belanja (Titip Beli)'
-  ) => {
-    if (onOpenOrder) {
-      onOpenOrder(serviceId);
-      return;
-    }
-    onGoTab('beranda');
-  };
+export function MaRideFooter({ onNavigate, onOpenGuide }: MaRideFooterProps) {
+  const [activeModal, setActiveModal] = useState<FooterInfoModal>(null);
 
   return (
     <>
@@ -50,13 +61,13 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
                 Lawang, Singosari &amp; Malang
               </span>
               <a
-                href={getWhatsAppUrl('Halo MaRide, saya ingin bertanya.')}
+                href={WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-[#EAA32A]" />
-                {CONTACT_WHATSAPP_DISPLAY}
+                {WHATSAPP_DISPLAY}
               </a>
             </div>
           </div>
@@ -70,7 +81,7 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
               <li>
                 <button
                   type="button"
-                  onClick={() => onGoTab('beranda')}
+                  onClick={() => onNavigate('home')}
                   className="hover:text-[#EAA32A] transition-colors cursor-pointer"
                 >
                   Beranda
@@ -79,7 +90,7 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
               <li>
                 <button
                   type="button"
-                  onClick={() => handleOpenService('Ojek Motor')}
+                  onClick={() => onNavigate('order-motor')}
                   className="hover:text-[#EAA32A] transition-colors cursor-pointer"
                 >
                   Antar Jemput Motor
@@ -88,7 +99,7 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
               <li>
                 <button
                   type="button"
-                  onClick={() => handleOpenService('Anjem Mobil')}
+                  onClick={() => onNavigate('order-mobil')}
                   className="hover:text-[#EAA32A] transition-colors cursor-pointer"
                 >
                   Carter &amp; Anjem Mobil
@@ -97,7 +108,16 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
               <li>
                 <button
                   type="button"
-                  onClick={() => onGoTab('open-trip')}
+                  onClick={() => onNavigate('service-catalog')}
+                  className="hover:text-[#EAA32A] transition-colors cursor-pointer"
+                >
+                  Katalog Service
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('open-trip')}
                   className="hover:text-[#EAA32A] transition-colors cursor-pointer inline-flex items-center gap-1"
                 >
                   <Compass className="w-3.5 h-3.5 text-[#EAA32A]" />
@@ -107,7 +127,7 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
               <li>
                 <button
                   type="button"
-                  onClick={() => onGoTab('tarif')}
+                  onClick={() => onNavigate('tarif')}
                   className="hover:text-[#EAA32A] transition-colors cursor-pointer"
                 >
                   Tarif
@@ -116,7 +136,7 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
               <li>
                 <button
                   type="button"
-                  onClick={() => onGoTab('aktivitas')}
+                  onClick={() => onNavigate('aktivitas')}
                   className="hover:text-[#EAA32A] transition-colors cursor-pointer"
                 >
                   Aktivitas
@@ -145,7 +165,7 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
 
               <button
                 type="button"
-                onClick={() => onGoTab('ulasan')}
+                onClick={() => onNavigate('ulasan')}
                 className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold text-white transition-colors cursor-pointer"
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -251,12 +271,12 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
                   Butuh dukungan kendala order, verifikasi QRIS, atau kemitraan? Hubungi tim MaRide.
                 </p>
                 <a
-                  href={getWhatsAppUrl('Halo Dukungan MaRide, saya butuh bantuan.')}
+                  href={WHATSAPP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center w-full h-10 rounded-xl bg-[#013880] hover:bg-[#00285c] text-white font-bold transition-colors"
                 >
-                  Chat WhatsApp Dukungan ({CONTACT_WHATSAPP_DISPLAY})
+                  Chat WhatsApp Dukungan ({WHATSAPP_DISPLAY})
                 </a>
               </div>
             )}
@@ -268,16 +288,28 @@ export function MaRideFooter({ onGoTab, onOpenOrder }: MaRideFooterProps) {
                   <li>Untuk servis HP &amp; motor, booking dulu dan pembayaran mengikuti nota setelah selesai.</li>
                   <li>Pantau status driver &amp; chat nota di tab Aktivitas.</li>
                 </ul>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveModal(null);
-                    onGoTab('chat');
-                  }}
-                  className="w-full h-10 rounded-xl bg-[#EAA32A] hover:bg-[#d99520] text-slate-950 font-extrabold transition-colors cursor-pointer"
-                >
-                  Buka Chat Bantuan
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveModal(null);
+                      onOpenGuide();
+                    }}
+                    className="h-10 rounded-xl border border-slate-300 dark:border-slate-700 font-bold transition-colors cursor-pointer"
+                  >
+                    Panduan Order
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveModal(null);
+                      onNavigate('chat');
+                    }}
+                    className="h-10 rounded-xl bg-[#EAA32A] hover:bg-[#d99520] text-slate-950 font-extrabold transition-colors cursor-pointer"
+                  >
+                    Chat Bantuan
+                  </button>
+                </div>
               </div>
             )}
           </div>
