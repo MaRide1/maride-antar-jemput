@@ -189,7 +189,7 @@ function AboutModal({ onClose }: { onClose: () => void }) {
 
         <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0b101b] flex items-center justify-between gap-3">
           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            © 2026 PT MaRide ANTAR JEMPUT
+            © 2024 MaRide
           </span>
           <button
             type="button"
@@ -970,7 +970,7 @@ export function AkunScreen({
         </section>
 
         <footer className="pt-1 text-center text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-          © 2026 PT MaRide ANTAR JEMPUT
+          © 2024 MaRide
         </footer>
       </div>
 
