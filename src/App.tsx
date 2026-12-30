@@ -1681,7 +1681,7 @@ function MainApp() {
           )}
         </main>
 
-        {activeTab !== 'driver' && (
+        {activeTab === 'akun' && (
           <MaRideFooter
             onNavigate={handleFooterNavigate}
             onOpenGuide={() =>
