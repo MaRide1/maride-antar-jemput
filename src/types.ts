@@ -6,7 +6,8 @@
   | 'akun'
   | 'chat'
   | 'driver'
-  | 'open-trip';
+  | 'open-trip'
+  | 'travel';
 
 export type OrderStatus = 'MENUNGGU DRIVER' | 'DIPICKUP' | 'SELESAI' | 'BATAL';
 
@@ -23,6 +24,7 @@ export type QrisPaymentStatus = 'unpaid' | 'buyer_claimed' | 'verified';
 export type ServiceId =
   | 'Ojek Motor'
   | 'Anjem Mobil'
+  | 'Travel & Carter'
   | 'Jasa Antar Makanan'
   | 'Jasa Belanja (Titip Beli)'
   | 'Servis Motor'

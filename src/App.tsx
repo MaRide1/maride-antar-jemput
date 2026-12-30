@@ -33,6 +33,7 @@ import { ChatScreen } from './components/ChatScreen';
 import { DriverBoardScreen } from './components/DriverBoardScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeScreen } from './components/HomeScreen';
+import { MaRideFooter, type MaRideNavTarget } from './components/MaRideFooter';
 import { OpenTripScreen } from './components/OpenTripScreen';
 import { OrderChatModal } from './components/OrderChatModal';
 import { OrderModal, type OrderPrefill } from './components/OrderModal';
@@ -40,6 +41,7 @@ import { QrisInfoModal } from './components/QrisInfoModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SuccessModal } from './components/SuccessModal';
 import { TarifScreen } from './components/TarifScreen';
+import { TravelServiceScreen } from './components/TravelServiceScreen';
 import { UlasanScreen } from './components/UlasanScreen';
 import { formatRupiah, isAdminEmail } from './lib/constants';
 import {
@@ -85,7 +87,9 @@ function buildOrderExpireAtTimestamp(): Timestamp {
 
 function getRequiredSkillForService(serviceName: string): PartnerSkill | null {
   const s = (serviceName || '').toLowerCase();
-  if (s.includes('mobil') || s.includes('car')) return 'driver_mobil';
+  if (s.includes('mobil') || s.includes('car') || s.includes('travel')) {
+    return 'driver_mobil';
+  }
   if (
     s.includes('service motor') ||
     s.includes('servis motor') ||
@@ -796,6 +800,13 @@ function MainApp() {
     );
   }, [customerOrders]);
 
+  const activeTravelOrders = useMemo(() => {
+    return customerOrders.filter((o) => {
+      const s = (o.serviceName || '').toLowerCase();
+      return s.includes('travel') || s.includes('carter') || s.includes('mobil');
+    });
+  }, [customerOrders]);
+
   const goTab = (tab: TabName) => {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -819,6 +830,43 @@ function MainApp() {
     setOrderPrefill(prefill);
     setOrderModalOpen(true);
     showToast(`Trip dipilih: ${prefill.destination}`);
+  };
+
+  const handleSelectTravelOrder = (draft: {
+    serviceName: string;
+    pickupAddress: string;
+    destination: string;
+    pickupTime: string;
+    priceRaw: number;
+    notes: string;
+  }) => {
+    const normalizedService = (
+      draft.serviceName.toLowerCase().includes('mobil') ||
+      draft.serviceName.toLowerCase().includes('travel')
+        ? 'Antar Mobil'
+        : 'Ojek Motor'
+    ) as ServiceId;
+
+    setOrderService(normalizedService);
+    setOrderPrefill({
+      destination: draft.destination,
+      notes: [
+        draft.notes,
+        `Titik jemput: ${draft.pickupAddress}`,
+        `Jadwal: ${draft.pickupTime}`,
+      ].join('\n'),
+    });
+    setOrderModalOpen(true);
+    showToast(`Rute travel dipilih: ${draft.destination}`);
+  };
+
+  const handleFooterNavigate = (target: MaRideNavTarget) => {
+    if (target === 'home') goTab('home');
+    else if (target === 'travel') goTab('travel');
+    else if (target === 'open_trip') goTab('open-trip');
+    else if (target === 'driver_board') goTab('driver');
+    else if (target === 'account') goTab('akun');
+    else if (target === 'order') openOrderModal('Ojek Motor');
   };
 
   const handleCreateTrip = async (trip: {
@@ -1496,6 +1544,13 @@ function MainApp() {
               onDeleteTrip={handleDeleteTrip}
             />
           )}
+          {activeTab === 'travel' && (
+            <TravelServiceScreen
+              onBack={() => goTab('home')}
+              onSelectRouteForOrder={handleSelectTravelOrder}
+              activeTravelOrders={activeTravelOrders}
+            />
+          )}
           {activeTab === 'aktivitas' && (
             <AktivitasScreen
               orders={customerOrders}
@@ -1583,6 +1638,15 @@ function MainApp() {
             />
           )}
         </main>
+
+        {activeTab !== 'driver' && (
+          <MaRideFooter
+            onNavigate={handleFooterNavigate}
+            onOpenGuide={() =>
+              showToast('Order QRIS wajib terverifikasi admin sebelum driver claim.')
+            }
+          />
+        )}
       </div>
 
       <nav
