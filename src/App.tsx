@@ -32,7 +32,6 @@ import { BrandMark } from './components/BrandMark';
 import { ChatScreen } from './components/ChatScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeScreen } from './components/HomeScreen';
-import { MaRideFooter, type MaRideNavTarget } from './components/MaRideFooter';
 import { OrderChatModal } from './components/OrderChatModal';
 import { OrderModal, type OrderPrefill } from './components/OrderModal';
 import { QrisInfoModal } from './components/QrisInfoModal';
@@ -914,15 +913,6 @@ function MainApp() {
     showToast(`Rute travel dipilih: ${draft.destination}`);
   };
 
-  const handleFooterNavigate = (target: MaRideNavTarget) => {
-    if (target === 'home') goTab('home');
-    else if (target === 'travel') goTab('travel');
-    else if (target === 'open_trip') goTab('open-trip');
-    else if (target === 'driver_board') goTab('driver');
-    else if (target === 'account') goTab('akun');
-    else if (target === 'order') openOrderModal('Ojek Motor');
-  };
-
   const handleCreateTrip = async (trip: {
     title: string;
     destination: string;
@@ -1706,15 +1696,6 @@ function MainApp() {
             )}
           </Suspense>
         </main>
-
-        {activeTab === 'akun' && (
-          <MaRideFooter
-            onNavigate={handleFooterNavigate}
-            onOpenGuide={() =>
-              showToast('Order QRIS wajib terverifikasi admin sebelum driver claim.')
-            }
-          />
-        )}
       </div>
 
       <nav
