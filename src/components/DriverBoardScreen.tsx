@@ -6,8 +6,10 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  Download,
   ExternalLink,
   Eye,
+  FileText,
   LogIn,
   MapPin,
   Menu,
@@ -18,6 +20,7 @@ import {
   Power,
   RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Star,
   Trash2,
   UserCheck,
@@ -71,6 +74,40 @@ interface DriverBoardScreenProps {
   onVerifyQris?: (order: OrderRecord) => Promise<void>;
   onToast?: (msg: string) => void;
 }
+
+interface SkillPricingConfig {
+  radiusKm: number;
+  baseFee: number;
+  zoneNote: string;
+}
+
+const DEFAULT_SKILL_CONFIG: Record<PartnerSkill, SkillPricingConfig> = {
+  driver_motor: {
+    radiusKm: 12,
+    baseFee: 8000,
+    zoneNote: 'Lawang, Singosari & area kampus Malkot',
+  },
+  driver_mobil: {
+    radiusKm: 20,
+    baseFee: 16000,
+    zoneNote: 'Koridor Lawang -> UM & Malang Raya',
+  },
+  service_motor: {
+    radiusKm: 12,
+    baseFee: 15000,
+    zoneNote: 'Dekat kampus Malkot (kecuali UMM; bisa diupdate admin)',
+  },
+  service_hp: {
+    radiusKm: 18,
+    baseFee: 10000,
+    zoneNote: 'Koridor Lawang -> UM & kampus Malkot',
+  },
+  open_trip: {
+    radiusKm: 35,
+    baseFee: 75000,
+    zoneNote: 'Titik jemput MaRide Malang Raya',
+  },
+};
 
 const SKILL_LABELS: Record<PartnerSkill, string> = {
   driver_motor: 'Ojek / Jastip Motor',
@@ -204,6 +241,33 @@ function getOrderMapLinks(order: OrderRecord): MapActionLink[] {
   return fallback;
 }
 
+function buildOrderReceiptText(order: OrderRecord): string {
+  const gross = Number(order.priceRaw) || 0;
+  const adminFee = Number(order.adminFee) || Math.round(gross * 0.15);
+  const driverPayout = Number(order.driverPayout) || Math.round(gross * 0.85);
+  return [
+    '========================================',
+    '        NOTA RESMI MARIDE (SEJAK 2024)    ',
+    '========================================',
+    `Order ID    : #${order.orderId}`,
+    `Layanan     : ${order.serviceName}`,
+    `Status      : ${order.stage}`,
+    `Pelanggan   : ${order.customerName} (${order.phone})`,
+    `Partner     : ${order.driverName || 'Menunggu Partner'}`,
+    `Jemput      : ${order.pickupAddress}`,
+    `Tujuan      : ${order.destination || '-'}`,
+    `Waktu       : ${order.pickupTime}`,
+    `Pembayaran  : ${(order.paymentMethod || 'tunai').toUpperCase()} (${order.qrisPaymentStatus || 'standard'})`,
+    '----------------------------------------',
+    `Total Tarif : ${formatRupiah(gross)}`,
+    `Fee Admin   : ${formatRupiah(adminFee)}`,
+    `Payout Mitra: ${formatRupiah(driverPayout)}`,
+    '----------------------------------------',
+    order.notes ? `Catatan: ${order.notes}` : 'Catatan: -',
+    'Terima kasih telah menggunakan MaRide.',
+  ].join('\n');
+}
+
 const NEXT_STAGE_MAP: Partial<Record<OrderStage, { next: OrderStage; label: string }>> = {
   DIAMBIL: { next: 'MENUJU LOKASI', label: 'Menuju Jemput' },
   'MENUJU LOKASI': { next: 'DALAM PERJALANAN', label: 'Mulai Jalan' },
@@ -235,7 +299,7 @@ export function DriverBoardScreen({
   onVerifyQris,
   onToast,
 }: DriverBoardScreenProps) {
-  const [adminTab, setAdminTab] = useState<'orders' | 'drivers'>('orders');
+  const [adminTab, setAdminTab] = useState<'orders' | 'drivers' | 'pricing'>('orders');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showHistoryInDrawer, setShowHistoryInDrawer] = useState(false);
   const [workActive, setWorkActive] = useState<boolean>(
@@ -246,6 +310,9 @@ export function DriverBoardScreen({
 
   // Route Modal (jemput -> antar sesuai stage)
   const [routeOrder, setRouteOrder] = useState<OrderRecord | null>(null);
+
+  // Receipt Modal (nota otomatis yang bisa diunduh)
+  const [receiptOrder, setReceiptOrder] = useState<OrderRecord | null>(null);
 
   // Admin Proof Modal (dipicu dari kartu order)
   const [proofOrder, setProofOrder] = useState<OrderRecord | null>(null);
@@ -259,6 +326,29 @@ export function DriverBoardScreen({
   const [partnerVehicle, setPartnerVehicle] = useState<DriverRecord['vehicle']>('Motor');
   const [partnerSkills, setPartnerSkills] = useState<PartnerSkill[]>(['driver_motor']);
   const [partnerActive, setPartnerActive] = useState(true);
+
+  // Konfigurasi Harga & Radius per Keahlian Partner
+  const [skillConfigs, setSkillConfigs] = useState<Record<PartnerSkill, SkillPricingConfig>>(
+    DEFAULT_SKILL_CONFIG
+  );
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    try {
+      const raw = localStorage.getItem(`maride_partner_skill_cfg_${user.uid}`);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<Record<PartnerSkill, SkillPricingConfig>>;
+      setSkillConfigs((prev) => ({
+        driver_motor: { ...prev.driver_motor, ...parsed.driver_motor },
+        driver_mobil: { ...prev.driver_mobil, ...parsed.driver_mobil },
+        service_motor: { ...prev.service_motor, ...parsed.service_motor },
+        service_hp: { ...prev.service_hp, ...parsed.service_hp },
+        open_trip: { ...prev.open_trip, ...parsed.open_trip },
+      }));
+    } catch {
+      // Abaikan error parse localStorage
+    }
+  }, [user?.uid]);
 
   useEffect(() => {
     if (!proofOrder || !isAdmin || proofOrder.source === 'local') {
@@ -303,6 +393,11 @@ export function DriverBoardScreen({
     currentDriverRecord?.name ||
     user?.displayName ||
     (isAdmin ? 'Admin MaRide' : 'Partner MaRide');
+
+  const editableSkills = useMemo(() => {
+    if (isAdmin) return ALL_SKILLS;
+    return driverSkills.length > 0 ? driverSkills : (['driver_motor'] as PartnerSkill[]);
+  }, [isAdmin, driverSkills]);
 
   const avgRating = useMemo(() => {
     if (!reviews.length) return '5.00';
@@ -386,6 +481,33 @@ export function DriverBoardScreen({
     }
   };
 
+  const handleSaveSkillConfig = () => {
+    if (!user?.uid) return;
+    try {
+      localStorage.setItem(
+        `maride_partner_skill_cfg_${user.uid}`,
+        JSON.stringify(skillConfigs)
+      );
+      onToast?.('Pengaturan harga & radius keahlian MaRide tersimpan.');
+    } catch {
+      onToast?.('Gagal menyimpan pengaturan keahlian.');
+    }
+  };
+
+  const handleDownloadReceipt = (order: OrderRecord) => {
+    const content = buildOrderReceiptText(order);
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `nota-maride-${order.orderId}.txt`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    onToast?.(`Nota #${order.orderId} berhasil diunduh.`);
+  };
+
   const handleDeleteProof = async (order: OrderRecord) => {
     if (!isAdmin || order.source === 'local') return;
     try {
@@ -419,7 +541,7 @@ export function DriverBoardScreen({
         <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-6 text-center space-y-3">
           <ShieldCheck className="w-10 h-10 mx-auto text-[#013880] dark:text-[#EAA32A]" />
           <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-            Masuk Akun Partner / Admin
+            Masuk Akun Partner / Admin MaRide
           </h2>
           <button
             type="button"
@@ -445,7 +567,7 @@ export function DriverBoardScreen({
         </button>
         <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-6 text-center space-y-2">
           <p className="text-sm font-extrabold text-slate-900 dark:text-white">
-            Akun belum terdaftar sebagai Partner aktif
+            Akun belum terdaftar sebagai Partner aktif MaRide
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {isDriverSuspended
@@ -485,7 +607,7 @@ export function DriverBoardScreen({
                   }`}
                 />
                 {isAdmin
-                  ? 'Admin'
+                  ? 'Admin MaRide'
                   : isWorking
                   ? 'Status kerja aktif'
                   : 'Status kerja tidak aktif'}
@@ -510,22 +632,36 @@ export function DriverBoardScreen({
           </div>
         </div>
 
-        {isAdmin && (
-          <div className="grid grid-cols-2 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setAdminTab('orders')}
-              className={`relative py-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
-                adminTab === 'orders'
-                  ? 'text-[#013880] dark:text-[#EAA32A]'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              Orderan Masuk ({incomingOrders.length})
-              {adminTab === 'orders' && (
-                <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
-              )}
-            </button>
+        <div className={`grid ${isAdmin ? 'grid-cols-3' : 'grid-cols-2'} border-t border-slate-100 dark:border-slate-800`}>
+          <button
+            type="button"
+            onClick={() => setAdminTab('orders')}
+            className={`relative py-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
+              adminTab === 'orders'
+                ? 'text-[#013880] dark:text-[#EAA32A]'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Orderan ({incomingOrders.length})
+            {adminTab === 'orders' && (
+              <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdminTab('pricing')}
+            className={`relative py-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
+              adminTab === 'pricing'
+                ? 'text-[#013880] dark:text-[#EAA32A]'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            Harga &amp; Radius
+            {adminTab === 'pricing' && (
+              <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
+            )}
+          </button>
+          {isAdmin && (
             <button
               type="button"
               onClick={() => setAdminTab('drivers')}
@@ -535,13 +671,13 @@ export function DriverBoardScreen({
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              Kelola Driver ({drivers.length})
+              Driver ({drivers.length})
               {adminTab === 'drivers' && (
                 <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
               )}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Konten Utama */}
@@ -762,6 +898,107 @@ export function DriverBoardScreen({
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      ) : adminTab === 'pricing' ? (
+        <div className="p-4 sm:p-5 max-w-4xl mx-auto space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Pengaturan Harga &amp; Radius Keahlian Partner
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Sesuaikan batas radius km dan tarif dasar sesuai keahlian akun kamu.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveSkillConfig}
+                className="h-9 px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer"
+              >
+                Simpan Konfigurasi
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {editableSkills.map((sk) => {
+                const cfg = skillConfigs[sk];
+                return (
+                  <div
+                    key={sk}
+                    className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5 text-xs"
+                  >
+                    <div className="font-extrabold text-[#013880] dark:text-[#EAA32A]">
+                      {SKILL_LABELS[sk]}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          Radius (km)
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={cfg.radiusKm}
+                          onChange={(e) =>
+                            setSkillConfigs((prev) => ({
+                              ...prev,
+                              [sk]: {
+                                ...prev[sk],
+                                radiusKm: Math.max(1, Number(e.target.value) || 1),
+                              },
+                            }))
+                          }
+                          className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 tabular-nums"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          Tarif Dasar (Rp)
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={500}
+                          value={cfg.baseFee}
+                          onChange={(e) =>
+                            setSkillConfigs((prev) => ({
+                              ...prev,
+                              [sk]: {
+                                ...prev[sk],
+                                baseFee: Math.max(0, Number(e.target.value) || 0),
+                              },
+                            }))
+                          }
+                          className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 tabular-nums"
+                        />
+                      </label>
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Catatan Zona / Area
+                      </span>
+                      <input
+                        type="text"
+                        value={cfg.zoneNote}
+                        onChange={(e) =>
+                          setSkillConfigs((prev) => ({
+                            ...prev,
+                            [sk]: { ...prev[sk], zoneNote: e.target.value },
+                          }))
+                        }
+                        className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700"
+                      />
+                    </label>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1003,6 +1240,14 @@ export function DriverBoardScreen({
                       )}
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => setReceiptOrder(order)}
+                      className="min-h-[38px] px-3 rounded-xl border border-[#013880]/30 dark:border-[#EAA32A]/40 text-xs font-bold text-[#013880] dark:text-[#EAA32A] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" /> Nota
+                    </button>
+
                     {order.status === 'DIPICKUP' && (
                       <button
                         type="button"
@@ -1046,6 +1291,54 @@ export function DriverBoardScreen({
         order={routeOrder}
         onClose={() => setRouteOrder(null)}
       />
+
+      {/* Modal Nota Otomatis MaRide */}
+      {receiptOrder && (
+        <div
+          className="fixed inset-0 z-[90] bg-slate-950/75 flex items-center justify-center p-4"
+          onClick={() => setReceiptOrder(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Nota Otomatis MaRide · #{receiptOrder.orderId}
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptOrder(null)}
+                className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center cursor-pointer"
+                aria-label="Tutup nota"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <pre className="rounded-xl bg-slate-50 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 p-3 text-[11px] font-mono whitespace-pre-wrap text-slate-700 dark:text-slate-200 max-h-80 overflow-y-auto">
+              {buildOrderReceiptText(receiptOrder)}
+            </pre>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cetak / PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadReceipt(receiptOrder)}
+                className="h-9 px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Unduh Nota
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Bukti TF Privat (Admin) */}
       {isAdmin && proofOrder && (
@@ -1233,14 +1526,26 @@ export function DriverBoardScreen({
                   historyOrders.slice(0, 15).map((item) => (
                     <div
                       key={item.orderId}
-                      className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200/70 dark:border-slate-800 px-3 py-2 text-[11px]"
+                      className="rounded-xl bg-[#f8fafc] dark:bg-[#0f172a] border border-slate-200/70 dark:border-slate-800 px-3 py-2 text-[11px] space-y-1"
                     >
                       <div className="flex items-center justify-between font-bold">
                         <span className="truncate">{item.serviceName}</span>
                         <span className="tabular-nums">{item.estimatedPrice}</span>
                       </div>
-                      <div className="text-slate-500 dark:text-slate-400">
-                        #{item.orderId} · {item.stage}
+                      <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                        <span>
+                          #{item.orderId} · {item.stage}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDrawerOpen(false);
+                            setReceiptOrder(item);
+                          }}
+                          className="text-[#013880] dark:text-[#EAA32A] font-bold hover:underline cursor-pointer"
+                        >
+                          Nota
+                        </button>
                       </div>
                     </div>
                   ))

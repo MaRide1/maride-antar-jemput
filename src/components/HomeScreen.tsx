@@ -7,7 +7,6 @@ import {
   Compass,
   MapPin,
   MessageCircle,
-  Receipt,
   Search,
   ShoppingBag,
   Smartphone,
@@ -263,66 +262,6 @@ export function HomeScreen({
             ))}
           </div>
         )}
-      </section>
-
-      {/* Strip Katalog Sorotan ala matic-app (diadaptasi ke MaRide) */}
-      <section className="px-4 sm:px-6 mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <button
-          type="button"
-          onClick={() => onGoTab('open-trip')}
-          className="rounded-2xl bg-white dark:bg-[#111827] p-4 border border-slate-200/90 dark:border-slate-800 hover:border-[#013880]/50 dark:hover:border-[#EAA32A]/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-        >
-          <div className="min-w-0">
-            <div className="text-[10px] font-extrabold uppercase text-[#EAA32A]">
-              Katalog Rombongan
-            </div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              Open Trip MaRide
-            </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              Pilih titik jemput &amp; peserta
-            </div>
-          </div>
-          <Compass className="w-5 h-5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenOrder('Service HP')}
-          className="rounded-2xl bg-white dark:bg-[#111827] p-4 border border-slate-200/90 dark:border-slate-800 hover:border-[#013880]/50 dark:hover:border-[#EAA32A]/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-        >
-          <div className="min-w-0">
-            <div className="text-[10px] font-extrabold uppercase text-[#013880] dark:text-[#EAA32A]">
-              Katalog Teknisi
-            </div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              Service HP &amp; Motor
-            </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              Diagnosa awal &amp; nota chat
-            </div>
-          </div>
-          <Wrench className="w-5 h-5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onGoTab('aktivitas')}
-          className="rounded-2xl bg-white dark:bg-[#111827] p-4 border border-slate-200/90 dark:border-slate-800 hover:border-[#013880]/50 dark:hover:border-[#EAA32A]/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-        >
-          <div className="min-w-0">
-            <div className="text-[10px] font-extrabold uppercase text-emerald-600 dark:text-emerald-400">
-              Status Real-Time
-            </div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              Order &amp; Verifikasi QRIS
-            </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              Pantau driver &amp; chat nota
-            </div>
-          </div>
-          <Receipt className="w-5 h-5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
-        </button>
       </section>
 
       {/* Promo Banners (5 Banner) */}
