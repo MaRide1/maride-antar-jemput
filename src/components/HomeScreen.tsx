@@ -7,11 +7,11 @@ import {
   Compass,
   MapPin,
   MessageCircle,
+  Receipt,
   Search,
   ShoppingBag,
   Smartphone,
   Star,
-  Utensils,
   Wrench,
 } from 'lucide-react';
 import { HOW_IT_WORKS, SERVICES } from '../lib/constants';
@@ -49,6 +49,12 @@ export function HomeScreen({
     return reviews.filter((r) => r.rating >= 4 && r.comment.trim().length > 3).slice(0, 4);
   }, [reviews]);
 
+  const avgRating = useMemo(() => {
+    if (!reviews.length) return '5.0';
+    const sum = reviews.reduce((acc, r) => acc + (Number(r.rating) || 5), 0);
+    return (sum / reviews.length).toFixed(1);
+  }, [reviews]);
+
   const handleSelectService = (serviceId: ServiceId) => {
     if (serviceId === 'Open Trip') {
       onGoTab('open-trip');
@@ -69,7 +75,6 @@ export function HomeScreen({
           playsInline
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-100"
         />
-        {/* Overlay gradasi tegas agar kontras teks tetap tinggi */}
         <div
           className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#012a63]/75 via-[#013880]/55 to-[#001a3d]/70"
           aria-hidden="true"
@@ -78,27 +83,37 @@ export function HomeScreen({
         {/* Mobile Top Brand Row */}
         <div className="relative z-10 flex items-center justify-between lg:hidden mb-6">
           <BrandMark variant="light" size="md" />
-          <button
-            type="button"
-            onClick={() => onGoTab('chat')}
-            aria-label="Bantuan WhatsApp"
-            className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <MessageCircle className="w-4 h-4 text-white" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onGoTab('ulasan')}
+              className="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/15 inline-flex items-center gap-1 text-xs font-bold transition-colors cursor-pointer"
+            >
+              <Star className="w-3.5 h-3.5 text-[#EAA32A] fill-[#EAA32A]" />
+              <span>{avgRating}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onGoTab('chat')}
+              aria-label="Bantuan WhatsApp"
+              className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <MessageCircle className="w-4 h-4 text-white" />
+            </button>
+          </div>
         </div>
 
         <div className="relative z-10 lg:grid lg:grid-cols-12 lg:gap-8 lg:items-center">
           <div className="lg:col-span-7 space-y-2">
             <p className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold tracking-wide text-blue-100/95 uppercase">
               <span className="w-1.5 h-1.5 rounded-full bg-[#EAA32A]" aria-hidden="true" />
-              Halo, {customerName ? customerName : 'Sobat MaRide'}
+              Halo, {customerName ? customerName : 'Sobat MaRide'} · Lawang, Singosari &amp; Malang
             </p>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-balance leading-tight">
-              Mau ke mana hari ini?
+              Mau jalan atau servis apa hari ini?
             </h1>
             <p className="hidden lg:block text-sm text-blue-50/90 mt-2 max-w-xl leading-relaxed">
-              Antar jemput motor &amp; mobil, pesan makanan, jastip kebutuhan kos, servis motor &amp; HP, hingga open trip bersama partner.
+              Antar jemput motor &amp; mobil, travel &amp; carter, jastip kebutuhan kos, katalog servis HP &amp; motor, hingga open trip dengan titik jemput MaRide.
             </p>
           </div>
 
@@ -208,7 +223,7 @@ export function HomeScreen({
               Layanan
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Pilih layanan sesuai kebutuhan kampus &amp; kosmu
+              Pilih layanan sesuai kebutuhan kampus, kos, &amp; perjalananmu
             </p>
           </div>
           <label className="relative flex items-center w-full sm:w-72">
@@ -248,6 +263,66 @@ export function HomeScreen({
             ))}
           </div>
         )}
+      </section>
+
+      {/* Strip Katalog Sorotan ala matic-app (diadaptasi ke MaRide) */}
+      <section className="px-4 sm:px-6 mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => onGoTab('open-trip')}
+          className="rounded-2xl bg-white dark:bg-[#111827] p-4 border border-slate-200/90 dark:border-slate-800 hover:border-[#013880]/50 dark:hover:border-[#EAA32A]/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="text-[10px] font-extrabold uppercase text-[#EAA32A]">
+              Katalog Rombongan
+            </div>
+            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              Open Trip MaRide
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              Pilih titik jemput &amp; peserta
+            </div>
+          </div>
+          <Compass className="w-5 h-5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenOrder('Service HP')}
+          className="rounded-2xl bg-white dark:bg-[#111827] p-4 border border-slate-200/90 dark:border-slate-800 hover:border-[#013880]/50 dark:hover:border-[#EAA32A]/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="text-[10px] font-extrabold uppercase text-[#013880] dark:text-[#EAA32A]">
+              Katalog Teknisi
+            </div>
+            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              Service HP &amp; Motor
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              Diagnosa awal &amp; nota chat
+            </div>
+          </div>
+          <Wrench className="w-5 h-5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onGoTab('aktivitas')}
+          className="rounded-2xl bg-white dark:bg-[#111827] p-4 border border-slate-200/90 dark:border-slate-800 hover:border-[#013880]/50 dark:hover:border-[#EAA32A]/50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="text-[10px] font-extrabold uppercase text-emerald-600 dark:text-emerald-400">
+              Status Real-Time
+            </div>
+            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              Order &amp; Verifikasi QRIS
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              Pantau driver &amp; chat nota
+            </div>
+          </div>
+          <Receipt className="w-5 h-5 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+        </button>
       </section>
 
       {/* Promo Banners (5 Banner) */}
