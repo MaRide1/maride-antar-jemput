@@ -63,13 +63,19 @@ const STARTER_TRIPS: OpenTripRecord[] = [
     priceRaw: 0,
     quota: 10,
     description:
-      'Trip tektok santai ke Bukit Lincing (kawasan Gunung Arjuno). Cocok untuk pemula maupun yang ingin olahraga pagi menikmati sunrise. Foto, harga, dan rincian fasilitas bisa diubah langsung oleh partner trip atau admin.',
+      'Trip tektok santai ke Bukit Lincing (kawasan Gunung Arjuno). Cocok untuk pemula maupun olahraga pagi menikmati sunrise. Titik jemput bisa disesuaikan di area Lawang, Singosari, atau Kota Malang.',
     imageUrl: '',
     partnerUid: '',
     partnerName: 'Partner Trip MaRide',
     active: true,
     createdAtMs: 0,
   },
+];
+
+const PICKUP_PRESETS = [
+  'Area Lawang / Singosari (Jemput MaRide)',
+  'Kota Malang (Titik Kumpul Rombongan)',
+  'Basecamp / Meeting Point Partner',
 ];
 
 const INPUT_CLASS =
@@ -101,11 +107,12 @@ export function OpenTripScreen({
   const [partnerName, setPartnerName] = useState(user?.displayName || '');
   const [description, setDescription] = useState('');
 
-  // Catalog UI state (matic-app style)
+  // Katalog & pemesanan ala matic-app, disesuaikan ke penjemputan MaRide
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<TripFilter>('all');
   const [detailTrip, setDetailTrip] = useState<OpenTripRecord | null>(null);
   const [detailParticipants, setDetailParticipants] = useState<number>(1);
+  const [pickupPoint, setPickupPoint] = useState<string>(PICKUP_PRESETS[0]);
 
   const sourceTrips = trips.length > 0 ? trips : STARTER_TRIPS;
 
@@ -201,17 +208,23 @@ export function OpenTripScreen({
     }
   };
 
-  const handleOrderTrip = (trip: OpenTripRecord, participants = 1) => {
+  const handleOrderTrip = (
+    trip: OpenTripRecord,
+    participants = 1,
+    pickup = PICKUP_PRESETS[0]
+  ) => {
     const safeParticipants = Math.max(1, Math.min(trip.quota || 10, participants));
     const estTotal = trip.priceRaw * safeParticipants;
     const notesLines = [
       `Paket: ${trip.title}`,
       `Jadwal: ${trip.departureDate}`,
+      `Titik jemput/MP: ${pickup.trim() || PICKUP_PRESETS[0]}`,
       `Partner: ${trip.partnerName}`,
       `Jumlah peserta: ${safeParticipants} orang`,
       trip.priceRaw > 0
         ? `Estimasi paket: ${formatRupiah(estTotal)}`
         : 'Estimasi paket: Menunggu konfirmasi admin/partner',
+      'Catatan: Pembayaran QRIS mengikuti verifikasi admin sebelum driver claim.',
     ];
     setDetailTrip(null);
     onSelectTripOrder('Open Trip', {
@@ -222,6 +235,7 @@ export function OpenTripScreen({
 
   const openDetailModal = (trip: OpenTripRecord) => {
     setDetailParticipants(1);
+    setPickupPoint(PICKUP_PRESETS[0]);
     setDetailTrip(trip);
   };
 
@@ -240,11 +254,11 @@ export function OpenTripScreen({
           <div>
             <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase text-[#EAA32A]">
               <Compass className="w-3.5 h-3.5" />
-              Katalog Wisata &amp; Rombongan
+              Katalog Wisata &amp; Jemput MaRide
             </p>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight">Open Trip</h1>
             <p className="text-xs text-slate-200/90">
-              Jadwal perjalanan dan pendakian bersama partner resmi MaRide
+              Pemesanan rombongan dengan titik jemput MaRide (bukan tiket travel terpisah)
             </p>
           </div>
         </div>
@@ -262,7 +276,6 @@ export function OpenTripScreen({
       </header>
 
       <div className="px-4 sm:px-6 mt-5 space-y-5">
-        {/* Search & Filter Bar */}
         <div className="bg-white dark:bg-[#111827] rounded-2xl p-3.5 border border-slate-200/90 dark:border-slate-800 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -314,7 +327,6 @@ export function OpenTripScreen({
           </div>
         </div>
 
-        {/* Admin / Partner Form */}
         {canManageTrips && showForm && (
           <form
             onSubmit={handleSubmit}
@@ -408,7 +420,7 @@ export function OpenTripScreen({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Fasilitas, meeting point, DP slot, perlengkapan, dan catatan trip..."
+              placeholder="Fasilitas, titik jemput/meeting point, DP slot, perlengkapan..."
               className="w-full p-3 rounded-xl bg-slate-50 dark:bg-[#0b101b] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#013880]/30 dark:focus:ring-[#EAA32A]/40"
             />
 
@@ -426,7 +438,6 @@ export function OpenTripScreen({
           </form>
         )}
 
-        {/* Catalog Grid */}
         {visibleTrips.length === 0 ? (
           <div className="bg-white dark:bg-[#111827] rounded-2xl p-8 border border-slate-200 dark:border-slate-800 text-center space-y-2">
             <Compass className="w-8 h-8 mx-auto text-[#013880] dark:text-[#EAA32A]" />
@@ -468,7 +479,7 @@ export function OpenTripScreen({
 
                       <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap">
                         <span className="px-2.5 py-1 rounded-lg bg-[#013880]/90 text-white text-[10px] font-extrabold backdrop-blur-sm">
-                          Open Trip
+                          Jemput MaRide
                         </span>
                         {isStarter && canManageTrips && (
                           <span className="px-2 py-1 rounded-lg bg-[#EAA32A] text-[#0f172a] text-[10px] font-extrabold">
@@ -538,13 +549,13 @@ export function OpenTripScreen({
                       className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      Detail
+                      Atur Jemput &amp; Detail
                     </button>
 
                     <button
                       type="button"
                       disabled={!trip.active}
-                      onClick={() => handleOrderTrip(trip, 1)}
+                      onClick={() => handleOrderTrip(trip, 1, PICKUP_PRESETS[0])}
                       className="flex-1 h-10 px-4 rounded-xl bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer transition-colors"
                     >
                       {trip.active ? 'Pesan Trip Ini' : 'Trip Ditutup'}
@@ -589,7 +600,6 @@ export function OpenTripScreen({
         )}
       </div>
 
-      {/* Detail Modal (matic-app style pre-order summary) */}
       {detailTrip && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -598,7 +608,7 @@ export function OpenTripScreen({
           aria-label={`Detail ${detailTrip.title}`}
         >
           <div className="w-full max-w-lg bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 max-h-[90dvh] flex flex-col">
-            <div className="relative h-48 bg-slate-100 dark:bg-slate-800 shrink-0">
+            <div className="relative h-44 bg-slate-100 dark:bg-slate-800 shrink-0">
               {detailTrip.imageUrl ? (
                 <img
                   src={detailTrip.imageUrl}
@@ -658,7 +668,7 @@ export function OpenTripScreen({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Order &amp; QRIS MaRide</span>
+                  <span>Antrean &amp; QRIS MaRide</span>
                 </div>
               </div>
 
@@ -667,6 +677,25 @@ export function OpenTripScreen({
                   {detailTrip.description}
                 </p>
               )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Titik Jemput / Meeting Point MaRide
+                </label>
+                <input
+                  type="text"
+                  list="maride-trip-pickup-presets"
+                  value={pickupPoint}
+                  onChange={(e) => setPickupPoint(e.target.value)}
+                  placeholder="Pilih atau ketik lokasi jemputmu"
+                  className={INPUT_CLASS}
+                />
+                <datalist id="maride-trip-pickup-presets">
+                  {PICKUP_PRESETS.map((preset) => (
+                    <option key={preset} value={preset} />
+                  ))}
+                </datalist>
+              </div>
 
               <div className="flex items-center justify-between gap-3 pt-1">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -700,7 +729,9 @@ export function OpenTripScreen({
               <button
                 type="button"
                 disabled={!detailTrip.active}
-                onClick={() => handleOrderTrip(detailTrip, detailParticipants)}
+                onClick={() =>
+                  handleOrderTrip(detailTrip, detailParticipants, pickupPoint)
+                }
                 className="w-full h-11 rounded-xl bg-[#013880] hover:bg-[#00285c] disabled:opacity-50 text-white text-sm font-bold cursor-pointer transition-colors"
               >
                 {detailTrip.active ? 'Lanjut ke Form Order MaRide' : 'Trip Ditutup'}
