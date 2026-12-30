@@ -75,37 +75,26 @@ interface DriverBoardScreenProps {
   onToast?: (msg: string) => void;
 }
 
-interface SkillPricingConfig {
+type ServiceSkill = Extract<PartnerSkill, 'service_hp' | 'service_motor'>;
+
+interface ServicePricingConfig {
   radiusKm: number;
   baseFee: number;
   zoneNote: string;
 }
 
-const DEFAULT_SKILL_CONFIG: Record<PartnerSkill, SkillPricingConfig> = {
-  driver_motor: {
-    radiusKm: 12,
-    baseFee: 8000,
-    zoneNote: 'Lawang, Singosari & area kampus Malkot',
-  },
-  driver_mobil: {
-    radiusKm: 20,
-    baseFee: 16000,
-    zoneNote: 'Koridor Lawang -> UM & Malang Raya',
-  },
-  service_motor: {
-    radiusKm: 12,
-    baseFee: 15000,
-    zoneNote: 'Dekat kampus Malkot (kecuali UMM; bisa diupdate admin)',
-  },
+const SERVICE_SKILLS: ServiceSkill[] = ['service_hp', 'service_motor'];
+
+const DEFAULT_SERVICE_CONFIG: Record<ServiceSkill, ServicePricingConfig> = {
   service_hp: {
     radiusKm: 18,
     baseFee: 10000,
     zoneNote: 'Koridor Lawang -> UM & kampus Malkot',
   },
-  open_trip: {
-    radiusKm: 35,
-    baseFee: 75000,
-    zoneNote: 'Titik jemput MaRide Malang Raya',
+  service_motor: {
+    radiusKm: 12,
+    baseFee: 15000,
+    zoneNote: 'Dekat kampus Malkot (kecuali UMM; bisa diupdate admin)',
   },
 };
 
@@ -327,23 +316,48 @@ export function DriverBoardScreen({
   const [partnerSkills, setPartnerSkills] = useState<PartnerSkill[]>(['driver_motor']);
   const [partnerActive, setPartnerActive] = useState(true);
 
-  // Konfigurasi Harga & Radius per Keahlian Partner
-  const [skillConfigs, setSkillConfigs] = useState<Record<PartnerSkill, SkillPricingConfig>>(
-    DEFAULT_SKILL_CONFIG
+  // Konfigurasi Harga & Radius KHUSUS Layanan Service
+  const [serviceConfigs, setServiceConfigs] = useState<Record<ServiceSkill, ServicePricingConfig>>(
+    DEFAULT_SERVICE_CONFIG
   );
+
+  const currentDriverRecord = useMemo(
+    () => drivers.find((d) => d.uid === user?.uid),
+    [drivers, user?.uid]
+  );
+
+  const activePartnerSkills = useMemo<PartnerSkill[]>(() => {
+    if (currentDriverRecord?.skills && currentDriverRecord.skills.length > 0) {
+      return currentDriverRecord.skills;
+    }
+    return driverSkills;
+  }, [currentDriverRecord?.skills, driverSkills]);
+
+  const editableServiceSkills = useMemo<ServiceSkill[]>(() => {
+    if (isAdmin) return SERVICE_SKILLS;
+    return SERVICE_SKILLS.filter((sk) => activePartnerSkills.includes(sk));
+  }, [isAdmin, activePartnerSkills]);
+
+  const canManageServicePricing = useMemo(() => {
+    if (isAdmin) return true;
+    return isDriver && !isDriverSuspended && editableServiceSkills.length > 0;
+  }, [isAdmin, isDriver, isDriverSuspended, editableServiceSkills.length]);
+
+  useEffect(() => {
+    if (!canManageServicePricing && adminTab === 'pricing') {
+      setAdminTab('orders');
+    }
+  }, [canManageServicePricing, adminTab]);
 
   useEffect(() => {
     if (!user?.uid) return;
     try {
-      const raw = localStorage.getItem(`maride_partner_skill_cfg_${user.uid}`);
+      const raw = localStorage.getItem(`maride_service_cfg_${user.uid}`);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as Partial<Record<PartnerSkill, SkillPricingConfig>>;
-      setSkillConfigs((prev) => ({
-        driver_motor: { ...prev.driver_motor, ...parsed.driver_motor },
-        driver_mobil: { ...prev.driver_mobil, ...parsed.driver_mobil },
-        service_motor: { ...prev.service_motor, ...parsed.service_motor },
+      const parsed = JSON.parse(raw) as Partial<Record<ServiceSkill, ServicePricingConfig>>;
+      setServiceConfigs((prev) => ({
         service_hp: { ...prev.service_hp, ...parsed.service_hp },
-        open_trip: { ...prev.open_trip, ...parsed.open_trip },
+        service_motor: { ...prev.service_motor, ...parsed.service_motor },
       }));
     } catch {
       // Abaikan error parse localStorage
@@ -384,20 +398,10 @@ export function DriverBoardScreen({
     return unsub;
   }, [proofOrder, isAdmin]);
 
-  const currentDriverRecord = useMemo(
-    () => drivers.find((d) => d.uid === user?.uid),
-    [drivers, user?.uid]
-  );
-
   const displayName =
     currentDriverRecord?.name ||
     user?.displayName ||
     (isAdmin ? 'Admin MaRide' : 'Partner MaRide');
-
-  const editableSkills = useMemo(() => {
-    if (isAdmin) return ALL_SKILLS;
-    return driverSkills.length > 0 ? driverSkills : (['driver_motor'] as PartnerSkill[]);
-  }, [isAdmin, driverSkills]);
 
   const avgRating = useMemo(() => {
     if (!reviews.length) return '5.00';
@@ -446,9 +450,9 @@ export function DriverBoardScreen({
       if (isOrderWaitingQrisApproval(o)) return false;
       const req = getRequiredSkill(o.serviceName);
       if (!req) return true;
-      return driverSkills.includes(req);
+      return activePartnerSkills.includes(req);
     });
-  }, [orders, user, isWorking, isAdmin, driverSkills]);
+  }, [orders, user, isWorking, isAdmin, activePartnerSkills]);
 
   const handleToggleWork = async () => {
     if (!user || user.isAnonymous) {
@@ -468,7 +472,7 @@ export function DriverBoardScreen({
       email: user.email || currentDriverRecord?.email || '',
       vehicle: currentDriverRecord?.vehicle || 'Motor',
       active: next,
-      skills: driverSkills,
+      skills: activePartnerSkills,
     });
   };
 
@@ -481,16 +485,17 @@ export function DriverBoardScreen({
     }
   };
 
-  const handleSaveSkillConfig = () => {
-    if (!user?.uid) return;
+  const handleSaveServiceConfig = () => {
+    if (!user?.uid || !canManageServicePricing) return;
     try {
-      localStorage.setItem(
-        `maride_partner_skill_cfg_${user.uid}`,
-        JSON.stringify(skillConfigs)
-      );
-      onToast?.('Pengaturan harga & radius keahlian MaRide tersimpan.');
+      const payload: Partial<Record<ServiceSkill, ServicePricingConfig>> = {};
+      editableServiceSkills.forEach((sk) => {
+        payload[sk] = serviceConfigs[sk];
+      });
+      localStorage.setItem(`maride_service_cfg_${user.uid}`, JSON.stringify(payload));
+      onToast?.('Harga & radius layanan service tersimpan.');
     } catch {
-      onToast?.('Gagal menyimpan pengaturan keahlian.');
+      onToast?.('Gagal menyimpan pengaturan service.');
     }
   };
 
@@ -579,6 +584,12 @@ export function DriverBoardScreen({
     );
   }
 
+  const tabGridClass = isAdmin
+    ? 'grid-cols-3'
+    : canManageServicePricing
+    ? 'grid-cols-2'
+    : 'grid-cols-1';
+
   return (
     <div className="pb-28 lg:pb-24 min-h-dvh bg-[#f2f5fa] dark:bg-[#0f172a]">
       {/* Top Bar */}
@@ -632,7 +643,7 @@ export function DriverBoardScreen({
           </div>
         </div>
 
-        <div className={`grid ${isAdmin ? 'grid-cols-3' : 'grid-cols-2'} border-t border-slate-100 dark:border-slate-800`}>
+        <div className={`grid ${tabGridClass} border-t border-slate-100 dark:border-slate-800`}>
           <button
             type="button"
             onClick={() => setAdminTab('orders')}
@@ -647,20 +658,24 @@ export function DriverBoardScreen({
               <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => setAdminTab('pricing')}
-            className={`relative py-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
-              adminTab === 'pricing'
-                ? 'text-[#013880] dark:text-[#EAA32A]'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            Harga &amp; Radius
-            {adminTab === 'pricing' && (
-              <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
-            )}
-          </button>
+
+          {canManageServicePricing && (
+            <button
+              type="button"
+              onClick={() => setAdminTab('pricing')}
+              className={`relative py-2.5 text-xs font-extrabold transition-colors cursor-pointer ${
+                adminTab === 'pricing'
+                  ? 'text-[#013880] dark:text-[#EAA32A]'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Harga &amp; Radius Service
+              {adminTab === 'pricing' && (
+                <span className="absolute bottom-0 left-6 right-6 h-[3px] rounded-t-full bg-[#EAA32A]" />
+              )}
+            </button>
+          )}
+
           {isAdmin && (
             <button
               type="button"
@@ -901,7 +916,7 @@ export function DriverBoardScreen({
             </div>
           </div>
         </div>
-      ) : adminTab === 'pricing' ? (
+      ) : adminTab === 'pricing' && canManageServicePricing ? (
         <div className="p-4 sm:p-5 max-w-4xl mx-auto space-y-4">
           <div className="rounded-2xl bg-white dark:bg-[#1e293b] border border-slate-200 dark:border-slate-700 p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -909,16 +924,16 @@ export function DriverBoardScreen({
                 <SlidersHorizontal className="w-4 h-4 text-[#013880] dark:text-[#EAA32A]" />
                 <div>
                   <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    Pengaturan Harga &amp; Radius Keahlian Partner
+                    Harga &amp; Radius Khusus Layanan Service
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Sesuaikan batas radius km dan tarif dasar sesuai keahlian akun kamu.
+                    Hanya untuk partner dengan keahlian Service HP / Servis Motor aktif (dan admin).
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={handleSaveSkillConfig}
+                onClick={handleSaveServiceConfig}
                 className="h-9 px-4 rounded-xl bg-[#013880] hover:bg-[#00214d] text-white text-xs font-extrabold cursor-pointer"
               >
                 Simpan Konfigurasi
@@ -926,8 +941,8 @@ export function DriverBoardScreen({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {editableSkills.map((sk) => {
-                const cfg = skillConfigs[sk];
+              {editableServiceSkills.map((sk) => {
+                const cfg = serviceConfigs[sk];
                 return (
                   <div
                     key={sk}
@@ -944,10 +959,10 @@ export function DriverBoardScreen({
                         <input
                           type="number"
                           min={1}
-                          max={100}
+                          max={50}
                           value={cfg.radiusKm}
                           onChange={(e) =>
-                            setSkillConfigs((prev) => ({
+                            setServiceConfigs((prev) => ({
                               ...prev,
                               [sk]: {
                                 ...prev[sk],
@@ -968,7 +983,7 @@ export function DriverBoardScreen({
                           step={500}
                           value={cfg.baseFee}
                           onChange={(e) =>
-                            setSkillConfigs((prev) => ({
+                            setServiceConfigs((prev) => ({
                               ...prev,
                               [sk]: {
                                 ...prev[sk],
@@ -988,7 +1003,7 @@ export function DriverBoardScreen({
                         type="text"
                         value={cfg.zoneNote}
                         onChange={(e) =>
-                          setSkillConfigs((prev) => ({
+                          setServiceConfigs((prev) => ({
                             ...prev,
                             [sk]: { ...prev[sk], zoneNote: e.target.value },
                           }))
@@ -1489,11 +1504,11 @@ export function DriverBoardScreen({
               </div>
             </div>
 
-            {!isAdmin && driverSkills.length > 0 && (
+            {!isAdmin && activePartnerSkills.length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-[11px] font-bold text-slate-500">Skill Aktif</div>
                 <div className="flex flex-wrap gap-1.5">
-                  {driverSkills.map((sk) => (
+                  {activePartnerSkills.map((sk) => (
                     <span
                       key={sk}
                       className="px-2.5 py-1 rounded-lg bg-[#eaf1fa] dark:bg-[#0f172a] text-[#013880] dark:text-[#EAA32A] text-[11px] font-bold"
