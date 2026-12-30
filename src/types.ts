@@ -7,7 +7,8 @@
   | 'chat'
   | 'driver'
   | 'open-trip'
-  | 'travel';
+  | 'travel'
+  | 'service-catalog';
 
 export type OrderStatus = 'MENUNGGU DRIVER' | 'DIPICKUP' | 'SELESAI' | 'BATAL';
 

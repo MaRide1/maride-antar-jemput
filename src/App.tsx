@@ -38,6 +38,7 @@ import { OpenTripScreen } from './components/OpenTripScreen';
 import { OrderChatModal } from './components/OrderChatModal';
 import { OrderModal, type OrderPrefill } from './components/OrderModal';
 import { QrisInfoModal } from './components/QrisInfoModal';
+import { ServiceCatalogScreen } from './components/ServiceCatalogScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { SuccessModal } from './components/SuccessModal';
 import { TarifScreen } from './components/TarifScreen';
@@ -269,6 +270,9 @@ function MainApp() {
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [orderService, setOrderService] = useState<ServiceId>('Ojek Motor');
   const [orderPrefill, setOrderPrefill] = useState<OrderPrefill | null>(null);
+  const [serviceCatalogCategory, setServiceCatalogCategory] = useState<
+    'all' | 'hp' | 'motor'
+  >('all');
 
   // Success Modal
   const [successInfo, setSuccessInfo] = useState<{
@@ -597,7 +601,6 @@ function MainApp() {
         const matchingWaiting = waitingOrders.filter((o) => {
           if (isAdmin) return true;
           if (isDriverSuspended || !isDriver) return false;
-          // Partner tidak mendapat notif order QRIS sebelum divalidasi admin
           if (isOrderWaitingQrisApproval(o)) return false;
           const reqSkill = getRequiredSkillForService(o.serviceName);
           if (!reqSkill) return true;
@@ -807,6 +810,19 @@ function MainApp() {
     });
   }, [customerOrders]);
 
+  const activeServiceOrders = useMemo(() => {
+    return customerOrders.filter((o) => {
+      const s = (o.serviceName || '').toLowerCase();
+      return (
+        s.includes('service hp') ||
+        s.includes('servis hp') ||
+        s.includes('servis motor') ||
+        s.includes('service motor') ||
+        s.includes('teknisi')
+      );
+    });
+  }, [customerOrders]);
+
   const goTab = (tab: TabName) => {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -815,6 +831,16 @@ function MainApp() {
   const openOrderModal = (svc: ServiceId) => {
     if (svc === 'Open Trip') {
       goTab('open-trip');
+      return;
+    }
+    if (svc === 'Service HP') {
+      setServiceCatalogCategory('hp');
+      goTab('service-catalog');
+      return;
+    }
+    if (svc === 'Servis Motor') {
+      setServiceCatalogCategory('motor');
+      goTab('service-catalog');
       return;
     }
     setOrderPrefill(null);
@@ -832,6 +858,16 @@ function MainApp() {
     showToast(`Trip dipilih: ${prefill.destination}`);
   };
 
+  const handleSelectServiceOrder = (
+    svc: ServiceId,
+    prefill: { destination: string; notes: string }
+  ) => {
+    setOrderService(svc);
+    setOrderPrefill(prefill);
+    setOrderModalOpen(true);
+    showToast(`Paket ${svc} dipilih`);
+  };
+
   const handleSelectTravelOrder = (draft: {
     serviceName: string;
     pickupAddress: string;
@@ -843,7 +879,7 @@ function MainApp() {
     const normalizedService = (
       draft.serviceName.toLowerCase().includes('mobil') ||
       draft.serviceName.toLowerCase().includes('travel')
-        ? 'Antar Mobil'
+        ? 'Anjem Mobil'
         : 'Ojek Motor'
     ) as ServiceId;
 
@@ -1220,7 +1256,6 @@ function MainApp() {
         updatedAt: serverTimestamp(),
       });
 
-      // 1. Hapus bukti transfer QRIS privat
       try {
         await deleteDoc(
           doc(db, 'orders', order.orderId, 'payment_proofs', 'latest')
@@ -1229,7 +1264,6 @@ function MainApp() {
         console.warn('Hapus payment_proofs/latest dilewati:', err);
       }
 
-      // 2. Bersihkan lampiran gambar di messages chat (tanpa mengirim/mengganti teks otomatis)
       try {
         const msgsSnap = await getDocs(
           collection(db, 'orders', order.orderId, 'messages')
@@ -1549,6 +1583,14 @@ function MainApp() {
               onBack={() => goTab('home')}
               onSelectRouteForOrder={handleSelectTravelOrder}
               activeTravelOrders={activeTravelOrders}
+            />
+          )}
+          {activeTab === 'service-catalog' && (
+            <ServiceCatalogScreen
+              initialCategory={serviceCatalogCategory}
+              activeServiceOrders={activeServiceOrders}
+              onBack={() => goTab('home')}
+              onSelectServiceOrder={handleSelectServiceOrder}
             />
           )}
           {activeTab === 'aktivitas' && (
