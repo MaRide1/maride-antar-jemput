@@ -21,7 +21,7 @@ const MARIDE_TT_URL = 'https://www.tiktok.com/@maride.id';
 
 export function MaRideFooter({ onNavigate, onOpenGuide }: MaRideFooterProps) {
   return (
-    <footer className="bg-[#012657] text-slate-200 border-t border-white/10 mt-12">
+    <footer className="bg-[#012657] text-slate-200 border-t border-white/10 mt-12 pb-20 lg:pb-0">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 md:grid-cols-3 gap-8 text-xs">
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-white font-extrabold text-sm">
