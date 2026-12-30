@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   ChevronRight,
   Download,
+  ExternalLink,
+  Info,
   LogIn,
   LogOut,
   MessageCircle,
@@ -75,6 +77,24 @@ const SKILL_OPTIONS: { id: PartnerSkill; label: string; desc: string }[] = [
   },
 ];
 
+const SOCIAL_LINKS = [
+  {
+    label: 'Instagram',
+    handle: '@maride.id',
+    href: 'https://www.instagram.com/maride.id/',
+  },
+  {
+    label: 'TikTok',
+    handle: '@maride.id',
+    href: 'https://www.tiktok.com/@maride.id',
+  },
+  {
+    label: 'WhatsApp Admin',
+    handle: 'Chat langsung',
+    href: `https://api.whatsapp.com/send?phone=${WA_ADMIN_1}`,
+  },
+];
+
 function deriveVehicleFromSkills(skills: PartnerSkill[]): DriverRecord['vehicle'] {
   const hasMotor = skills.includes('driver_motor');
   const hasMobil = skills.includes('driver_mobil');
@@ -82,6 +102,108 @@ function deriveVehicleFromSkills(skills: PartnerSkill[]): DriverRecord['vehicle'
   if (hasMobil) return 'Mobil';
   if (hasMotor) return 'Motor';
   return 'Teknisi';
+}
+
+function AboutModal({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const modalNode = (
+    <div
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="about-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] overflow-hidden shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#013880]/10 dark:bg-[#EAA32A]/15 text-[#013880] dark:text-[#EAA32A] flex items-center justify-center shrink-0">
+              <Info className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2
+                id="about-modal-title"
+                className="text-base font-bold text-slate-900 dark:text-slate-100"
+              >
+                Tentang Kami
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Berdiri sejak 2024 · Malang
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+            aria-label="Tutup modal Tentang Kami"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-4 text-sm text-slate-600 dark:text-slate-300">
+          <p className="leading-relaxed">
+            <strong className="text-slate-900 dark:text-slate-100">MaRide</strong>{' '}
+            adalah layanan penyedia jasa antar jemput, jastip, servis, serta paket
+            perjalanan yang beroperasi sejak 2024.
+          </p>
+
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Kanal Resmi
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0b101b] overflow-hidden">
+              {SOCIAL_LINKS.map((item) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 dark:text-slate-100">
+                      {item.label}
+                    </div>
+                    <div className="text-slate-500 dark:text-slate-400 truncate">
+                      {item.handle}
+                    </div>
+                  </div>
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0b101b] flex items-center justify-between gap-3">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+            © 2026 PT MaRide ANTAR JEMPUT
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[36px] px-4 rounded-lg bg-[#013880] hover:bg-[#00285c] text-white text-xs font-semibold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return createPortal(modalNode, document.body);
 }
 
 interface PartnerApplySheetProps {
@@ -411,6 +533,7 @@ export function AkunScreen({
   const { canPromptInstall, isInstalled, isInstalling, isIosSafari, promptInstall } =
     useInstallPrompt();
   const [showIosGuide, setShowIosGuide] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const [applyOpen, setApplyOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -762,6 +885,23 @@ export function AkunScreen({
               </div>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+            >
+              <Info className="w-4 h-4 text-[#013880] dark:text-[#EAA32A] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  Tentang Kami
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Profil MaRide &amp; kanal sosial resmi
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
           </div>
         </section>
 
@@ -833,6 +973,8 @@ export function AkunScreen({
           © 2026 PT MaRide ANTAR JEMPUT
         </footer>
       </div>
+
+      {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
 
       {applyOpen && user && !isDriverSuspended && (
         <PartnerApplySheet
