@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import {
@@ -30,19 +30,15 @@ import { AktivitasScreen } from './components/AktivitasScreen';
 import { AkunScreen } from './components/AkunScreen';
 import { BrandMark } from './components/BrandMark';
 import { ChatScreen } from './components/ChatScreen';
-import { DriverBoardScreen } from './components/DriverBoardScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeScreen } from './components/HomeScreen';
 import { MaRideFooter, type MaRideNavTarget } from './components/MaRideFooter';
-import { OpenTripScreen } from './components/OpenTripScreen';
 import { OrderChatModal } from './components/OrderChatModal';
 import { OrderModal, type OrderPrefill } from './components/OrderModal';
 import { QrisInfoModal } from './components/QrisInfoModal';
-import { ServiceCatalogScreen } from './components/ServiceCatalogScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { SuccessModal } from './components/SuccessModal';
 import { TarifScreen } from './components/TarifScreen';
-import { TravelServiceScreen } from './components/TravelServiceScreen';
 import { UlasanScreen } from './components/UlasanScreen';
 import { formatRupiah, isAdminEmail } from './lib/constants';
 import {
@@ -74,6 +70,28 @@ import type {
   ServiceId,
   TabName,
 } from './types';
+
+// Lazy-loaded secondary screens for smaller initial bundle
+const DriverBoardScreen = lazy(() =>
+  import('./components/DriverBoardScreen').then((m) => ({
+    default: m.DriverBoardScreen,
+  }))
+);
+const OpenTripScreen = lazy(() =>
+  import('./components/OpenTripScreen').then((m) => ({
+    default: m.OpenTripScreen,
+  }))
+);
+const ServiceCatalogScreen = lazy(() =>
+  import('./components/ServiceCatalogScreen').then((m) => ({
+    default: m.ServiceCatalogScreen,
+  }))
+);
+const TravelServiceScreen = lazy(() =>
+  import('./components/TravelServiceScreen').then((m) => ({
+    default: m.TravelServiceScreen,
+  }))
+);
 
 const LOCAL_ORDERS_KEY = 'maride_local_orders';
 const PROFILE_NAME_KEY = 'maride_nama';
@@ -1555,130 +1573,138 @@ function MainApp() {
         )}
 
         <main>
-          {activeTab === 'home' && (
-            <HomeScreen
-              onOpenOrder={openOrderModal}
-              onGoTab={goTab}
-              reviews={reviews}
-              customerName={user?.isAnonymous ? localName : user?.displayName || localName}
-            />
-          )}
-          {activeTab === 'tarif' && <TarifScreen onOpenOrder={openOrderModal} />}
-          {activeTab === 'open-trip' && (
-            <OpenTripScreen
-              user={user}
-              isAdmin={isAdmin}
-              canManageTrips={canManageTrips}
-              trips={openTrips}
-              onBack={() => goTab('home')}
-              onSelectTripOrder={handleSelectTripOrder}
-              onCreateTrip={handleCreateTrip}
-              onUpdateTrip={handleUpdateTrip}
-              onToggleTripActive={handleToggleTripActive}
-              onDeleteTrip={handleDeleteTrip}
-            />
-          )}
-          {activeTab === 'travel' && (
-            <TravelServiceScreen
-              onBack={() => goTab('home')}
-              onSelectRouteForOrder={handleSelectTravelOrder}
-              activeTravelOrders={activeTravelOrders}
-            />
-          )}
-          {activeTab === 'service-catalog' && (
-            <ServiceCatalogScreen
-              initialCategory={serviceCatalogCategory}
-              activeServiceOrders={activeServiceOrders}
-              onBack={() => goTab('home')}
-              onSelectServiceOrder={handleSelectServiceOrder}
-            />
-          )}
-          {activeTab === 'aktivitas' && (
-            <AktivitasScreen
-              orders={customerOrders}
-              isSignedIn={Boolean(user && !user.isAnonymous)}
-              unreadChatByOrderId={unreadChatByOrderId}
-              onRefresh={() => showToast('Status disinkronkan real-time')}
-              onCancelOrder={handleCancelOrder}
-              onReviewOrder={(order) => {
-                setReviewPrefill({
-                  orderId: order.orderId,
-                  serviceName: order.serviceName,
-                });
-                goTab('ulasan');
-                setReviewModalOpen(true);
-              }}
-              onRepeatOrder={openOrderModal}
-              onSignIn={handleSignInGoogle}
-              onOpenChat={handleOpenChat}
-              onOpenQris={handleOpenQris}
-            />
-          )}
-          {activeTab === 'ulasan' && (
-            <UlasanScreen
-              reviews={reviews}
-              completedOrders={completedOrders}
-              user={user}
-              defaultName={user?.isAnonymous ? localName : user?.displayName || localName}
-              reviewModalOpen={reviewModalOpen}
-              reviewPrefillOrderId={reviewPrefill.orderId}
-              reviewPrefillService={reviewPrefill.serviceName}
-              onOpenReviewModal={() => {
-                setReviewPrefill({ orderId: '', serviceName: '' });
-                setReviewModalOpen(true);
-              }}
-              onCloseReviewModal={() => setReviewModalOpen(false)}
-              onSubmitReview={handleSubmitReview}
-              onToast={showToast}
-            />
-          )}
-          {activeTab === 'chat' && <ChatScreen />}
-          {activeTab === 'akun' && (
-            <AkunScreen
-              user={user}
-              isAdmin={isAdmin}
-              isDriver={isDriver}
-              isDriverSuspended={isDriverSuspended}
-              localName={localName}
-              localPhone={localPhone}
-              darkMode={darkMode}
-              sfxMuted={sfxMutedState}
-              notifPermission={notifPermission}
-              onToggleDark={() => setDarkMode((d) => !d)}
-              onToggleSfx={handleToggleSfx}
-              onEnableNotif={handleEnableNotif}
-              onGoTab={goTab}
-              onSignIn={handleSignInGoogle}
-              onSignOut={handleSignOut}
-            />
-          )}
-          {activeTab === 'driver' && (
-            <DriverBoardScreen
-              user={user}
-              isAdmin={isAdmin}
-              isDriver={isDriver}
-              isDriverSuspended={isDriverSuspended}
-              driverSkills={driverSkills}
-              orders={allDriverOrders}
-              drivers={drivers}
-              applications={driverApplications}
-              unreadChatByOrderId={unreadChatByOrderId}
-              onBack={() => goTab('akun')}
-              onSignIn={handleSignInGoogle}
-              onClaimOrder={handleClaimOrder}
-              onAdvanceStage={handleAdvanceStage}
-              onCompleteOrder={handleCompleteOrder}
-              onReleaseOrder={handleReleaseOrder}
-              onCancelOrder={handleCancelOrder}
-              onUpdateQuote={handleUpdateQuote}
-              onSaveDriver={handleSaveDriver}
-              onApproveApplication={handleApproveApplication}
-              onRejectApplication={handleRejectApplication}
-              onOpenChat={handleOpenChat}
-              onVerifyQris={handleVerifyQrisPayment}
-              onToast={showToast}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="p-8 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Memuat halaman...
+              </div>
+            }
+          >
+            {activeTab === 'home' && (
+              <HomeScreen
+                onOpenOrder={openOrderModal}
+                onGoTab={goTab}
+                reviews={reviews}
+                customerName={user?.isAnonymous ? localName : user?.displayName || localName}
+              />
+            )}
+            {activeTab === 'tarif' && <TarifScreen onOpenOrder={openOrderModal} />}
+            {activeTab === 'open-trip' && (
+              <OpenTripScreen
+                user={user}
+                isAdmin={isAdmin}
+                canManageTrips={canManageTrips}
+                trips={openTrips}
+                onBack={() => goTab('home')}
+                onSelectTripOrder={handleSelectTripOrder}
+                onCreateTrip={handleCreateTrip}
+                onUpdateTrip={handleUpdateTrip}
+                onToggleTripActive={handleToggleTripActive}
+                onDeleteTrip={handleDeleteTrip}
+              />
+            )}
+            {activeTab === 'travel' && (
+              <TravelServiceScreen
+                onBack={() => goTab('home')}
+                onSelectRouteForOrder={handleSelectTravelOrder}
+                activeTravelOrders={activeTravelOrders}
+              />
+            )}
+            {activeTab === 'service-catalog' && (
+              <ServiceCatalogScreen
+                initialCategory={serviceCatalogCategory}
+                activeServiceOrders={activeServiceOrders}
+                onBack={() => goTab('home')}
+                onSelectServiceOrder={handleSelectServiceOrder}
+              />
+            )}
+            {activeTab === 'aktivitas' && (
+              <AktivitasScreen
+                orders={customerOrders}
+                isSignedIn={Boolean(user && !user.isAnonymous)}
+                unreadChatByOrderId={unreadChatByOrderId}
+                onRefresh={() => showToast('Status disinkronkan real-time')}
+                onCancelOrder={handleCancelOrder}
+                onReviewOrder={(order) => {
+                  setReviewPrefill({
+                    orderId: order.orderId,
+                    serviceName: order.serviceName,
+                  });
+                  goTab('ulasan');
+                  setReviewModalOpen(true);
+                }}
+                onRepeatOrder={openOrderModal}
+                onSignIn={handleSignInGoogle}
+                onOpenChat={handleOpenChat}
+                onOpenQris={handleOpenQris}
+              />
+            )}
+            {activeTab === 'ulasan' && (
+              <UlasanScreen
+                reviews={reviews}
+                completedOrders={completedOrders}
+                user={user}
+                defaultName={user?.isAnonymous ? localName : user?.displayName || localName}
+                reviewModalOpen={reviewModalOpen}
+                reviewPrefillOrderId={reviewPrefill.orderId}
+                reviewPrefillService={reviewPrefill.serviceName}
+                onOpenReviewModal={() => {
+                  setReviewPrefill({ orderId: '', serviceName: '' });
+                  setReviewModalOpen(true);
+                }}
+                onCloseReviewModal={() => setReviewModalOpen(false)}
+                onSubmitReview={handleSubmitReview}
+                onToast={showToast}
+              />
+            )}
+            {activeTab === 'chat' && <ChatScreen />}
+            {activeTab === 'akun' && (
+              <AkunScreen
+                user={user}
+                isAdmin={isAdmin}
+                isDriver={isDriver}
+                isDriverSuspended={isDriverSuspended}
+                localName={localName}
+                localPhone={localPhone}
+                darkMode={darkMode}
+                sfxMuted={sfxMutedState}
+                notifPermission={notifPermission}
+                onToggleDark={() => setDarkMode((d) => !d)}
+                onToggleSfx={handleToggleSfx}
+                onEnableNotif={handleEnableNotif}
+                onGoTab={goTab}
+                onSignIn={handleSignInGoogle}
+                onSignOut={handleSignOut}
+              />
+            )}
+            {activeTab === 'driver' && (
+              <DriverBoardScreen
+                user={user}
+                isAdmin={isAdmin}
+                isDriver={isDriver}
+                isDriverSuspended={isDriverSuspended}
+                driverSkills={driverSkills}
+                orders={allDriverOrders}
+                drivers={drivers}
+                applications={driverApplications}
+                unreadChatByOrderId={unreadChatByOrderId}
+                onBack={() => goTab('akun')}
+                onSignIn={handleSignInGoogle}
+                onClaimOrder={handleClaimOrder}
+                onAdvanceStage={handleAdvanceStage}
+                onCompleteOrder={handleCompleteOrder}
+                onReleaseOrder={handleReleaseOrder}
+                onCancelOrder={handleCancelOrder}
+                onUpdateQuote={handleUpdateQuote}
+                onSaveDriver={handleSaveDriver}
+                onApproveApplication={handleApproveApplication}
+                onRejectApplication={handleRejectApplication}
+                onOpenChat={handleOpenChat}
+                onVerifyQris={handleVerifyQrisPayment}
+                onToast={showToast}
+              />
+            )}
+          </Suspense>
         </main>
 
         {activeTab === 'akun' && (
